@@ -21,7 +21,7 @@ html,body{margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 :root{
   --bg:#F2F4F6; --bg-blur:rgba(255,255,255,.86);
-  --card:#FFFFFF; --card-2:#F2F4F6; --card-3:#F7F8FA; --field:#F4F6F8; --seg:#EAEDF1;
+  --card:#FFFFFF; --card-2:#F2F4F6; --card-3:#F7F8FA; --field:#F2F4F6; --seg:#EAEDF1;
   --text:#191F28; --muted:#8B95A1; --sub:#4E5968; --line:#EDF0F3; --card-line:rgba(15,23,42,.03);
   --accent:#3182F6; --accent-2:#1B64DA; --accent-soft:#E8F3FF; --accent-soft-2:rgba(49,130,246,.12);
   --pos:#0CA678; --neg:#F04452;
@@ -112,13 +112,13 @@ h1,h2,h3,p{margin:0}
 .hero{position:relative;overflow:hidden;border-radius:22px;padding:20px 18px 18px;color:var(--text);background:radial-gradient(130% 110% at 100% 0%,var(--accent-soft) 0%,var(--card) 52%);border:1px solid var(--card-line);box-shadow:var(--shadow)}
 .eyebrow{font-size:12px;font-weight:700;letter-spacing:-.01em;color:var(--muted)}
 .hero-ie{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px;position:relative}
-.ie-box{background:var(--card-3);border-radius:16px;padding:12px 13px;min-width:0}
+.ie-box{background:var(--card-2);border-radius:16px;padding:12px 13px;min-width:0}
 .ie-k{font-size:11.5px;color:var(--muted);font-weight:600}
 .ie-v{font-size:18px;font-weight:800;margin-top:4px;letter-spacing:-.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ie-sub{font-size:10.5px;color:var(--muted);margin-top:4px;line-height:1.4;font-weight:600}
-.balance{margin-top:18px;position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
-.balance .b-k{font-size:13px;font-weight:600;color:var(--muted);padding-bottom:5px}
-.balance .b-v{font-size:29px;font-weight:800;letter-spacing:-.035em;line-height:1.1}
+.balance{margin-top:18px;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.balance .b-k{font-size:13px;font-weight:600;color:var(--muted)}
+.balance .b-v{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.15;white-space:nowrap}
 .ratio{margin-top:14px;position:relative}
 .ratio-head{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:7px;gap:8px;font-weight:600}
 .ratio-bar{height:8px;border-radius:999px;background:var(--card-2);overflow:hidden}
@@ -362,7 +362,10 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .acc-note{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
 .acc-bal{font-size:19px;font-weight:800;letter-spacing:-.03em;text-align:right;white-space:nowrap}
 .acc-bal.neg{color:var(--neg)}
-.acc-flow{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:12px;padding-top:11px;border-top:1px solid var(--card-line)}
+.acc-flow{display:grid;grid-template-columns:1fr;gap:7px;margin-top:12px;padding-top:11px;border-top:1px solid var(--card-line)}
+@media (min-width:560px){
+  .acc-flow{grid-template-columns:1fr 1fr;gap:8px 18px}
+}
 .acc-flow > div{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;font-weight:600}
 .acc-flow span{color:var(--muted)}
 .acc-flow b{font-weight:800;white-space:nowrap}
