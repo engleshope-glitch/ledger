@@ -659,6 +659,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
         <div class="card-h" style="margin-bottom:2px">
           <h2 id="entryFormTitle">빠른 기록</h2>
           <span class="sub" id="entryFormMode"></span>
+          <button type="button" class="btn btn-soft btn-sm" id="entryPasteBtn" data-action="card-paste" style="flex:none;margin-left:auto">📋 알림 붙여넣기</button>
         </div>
         <div class="seg" id="entryTypeSeg">
           <button type="button" class="on expense" data-entry-type="expense">지출</button>
@@ -760,7 +761,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.17';
+var APP_VERSION = '2.18';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2316,7 +2317,7 @@ function normalizeData(raw){
       return e && e.date && dateFromYmd(e.date) && Number(e.amount) > 0;
     }).map(function(e){
       var type = e.type === 'transfer' ? 'transfer' : (e.type === 'income' ? 'income' : 'expense');
-      return {
+      var out = {
         id: e.id || uid(), date: e.date,
         type: type,
         category: type === 'transfer' ? '' : (e.category || '기타'),
@@ -2326,6 +2327,11 @@ function normalizeData(raw){
         amount: Math.round(Number(e.amount) || 0), memo: e.memo || '',
         instMonths: Math.max(0, Math.round(Number(e.instMonths) || 0)), instId: e.instId || ''
       };
+      /* 카드 알림으로 만든 내역만 갖는 값 — 없으면 예전과 똑같은 모양으로 남긴다 */
+      if (e.src) out.src = String(e.src);
+      if (e.receivedAt) out.receivedAt = String(e.receivedAt);
+      if (e.createdAt) out.createdAt = String(e.createdAt);
+      return out;
     });
   }
   if (Array.isArray(raw.fixed)){
@@ -3004,6 +3010,359 @@ function createSyncEngine(options){
     upsertSpec: upsertSpec
   };
 }
+
+var MACRODROID_SQL = [
+  "-- 가계부 v2.18 — 안드로이드 MacroDroid 카드 결제 알림 자동 입력",
+  "-- Supabase 대시보드 › SQL Editor 에 이 파일 전체를 붙여넣고 Run 하세요. 여러 번 실행해도 안전합니다.",
+  "-- 만드는 것: public.ledger_webhook_tokens(개인 토큰) · public.ledger_inbox(받은 알림) · public.ingest_card_notification(웹훅)",
+  "",
+  "create table if not exists public.ledger_webhook_tokens (",
+  "  user_id    uuid primary key references auth.users(id) on delete cascade,",
+  "  token      text not null unique,",
+  "  created_at timestamptz not null default now()",
+  ");",
+  "alter table public.ledger_webhook_tokens enable row level security;",
+  "grant select, insert, update, delete on public.ledger_webhook_tokens to authenticated;",
+  "",
+  "drop policy if exists ledger_webhook_tokens_own_select on public.ledger_webhook_tokens;",
+  "create policy ledger_webhook_tokens_own_select on public.ledger_webhook_tokens",
+  "  for select to authenticated using (auth.uid() = user_id);",
+  "drop policy if exists ledger_webhook_tokens_own_insert on public.ledger_webhook_tokens;",
+  "create policy ledger_webhook_tokens_own_insert on public.ledger_webhook_tokens",
+  "  for insert to authenticated with check (auth.uid() = user_id);",
+  "drop policy if exists ledger_webhook_tokens_own_update on public.ledger_webhook_tokens;",
+  "create policy ledger_webhook_tokens_own_update on public.ledger_webhook_tokens",
+  "  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);",
+  "drop policy if exists ledger_webhook_tokens_own_delete on public.ledger_webhook_tokens;",
+  "create policy ledger_webhook_tokens_own_delete on public.ledger_webhook_tokens",
+  "  for delete to authenticated using (auth.uid() = user_id);",
+  "",
+  "create table if not exists public.ledger_inbox (",
+  "  id          bigserial primary key,",
+  "  user_id     uuid not null references auth.users(id) on delete cascade,",
+  "  app_name    text,",
+  "  title       text,",
+  "  body        text,",
+  "  received_at timestamptz not null default now(),",
+  "  processed   boolean not null default false",
+  ");",
+  "create index if not exists ledger_inbox_pending_idx on public.ledger_inbox (user_id, processed, id);",
+  "alter table public.ledger_inbox enable row level security;",
+  "grant select, update, delete on public.ledger_inbox to authenticated;",
+  "",
+  "drop policy if exists ledger_inbox_own_select on public.ledger_inbox;",
+  "create policy ledger_inbox_own_select on public.ledger_inbox",
+  "  for select to authenticated using (auth.uid() = user_id);",
+  "drop policy if exists ledger_inbox_own_update on public.ledger_inbox;",
+  "create policy ledger_inbox_own_update on public.ledger_inbox",
+  "  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);",
+  "drop policy if exists ledger_inbox_own_delete on public.ledger_inbox;",
+  "create policy ledger_inbox_own_delete on public.ledger_inbox",
+  "  for delete to authenticated using (auth.uid() = user_id);",
+  "",
+  "create or replace function public.ingest_card_notification(",
+  "  p_token text,",
+  "  p_app   text default null,",
+  "  p_title text default null,",
+  "  p_body  text default null",
+  ") returns jsonb",
+  "language plpgsql",
+  "security definer",
+  "set search_path = public",
+  "as $fn$",
+  "declare",
+  "  v_user uuid;",
+  "begin",
+  "  if p_token is null or p_token = '' then",
+  "    return jsonb_build_object('ok', false, 'error', 'invalid_token');",
+  "  end if;",
+  "  select t.user_id into v_user from public.ledger_webhook_tokens t where t.token = p_token;",
+  "  if v_user is null then",
+  "    return jsonb_build_object('ok', false, 'error', 'invalid_token');",
+  "  end if;",
+  "  insert into public.ledger_inbox (user_id, app_name, title, body)",
+  "  values (v_user, left(coalesce(p_app, ''), 120), left(coalesce(p_title, ''), 300), left(coalesce(p_body, ''), 2000));",
+  "  return jsonb_build_object('ok', true);",
+  "end;",
+  "$fn$;",
+  "",
+  "revoke all on function public.ingest_card_notification(text, text, text, text) from public;",
+  "grant execute on function public.ingest_card_notification(text, text, text, text) to anon, authenticated;"
+].join('\n');
+
+/* ==================== 카드 결제 알림 자동 입력 (MacroDroid) ====================
+   안드로이드 MacroDroid 가 카드사 앱 알림을 Supabase(ledger_inbox)로 보내면, 앱이 로그인한
+   상태에서 새 알림을 읽어 지출 내역으로 자동 입력한다.
+   - parseCardNotification 은 알림 문구만 받아 금액·결제수단·가맹점·분류·할부·날짜를 뽑는 순수 함수다.
+     (설정 › ⚡ 카드 알림 자동 입력 › 파서 테스트에서 문구를 넣어 바로 확인할 수 있다)
+   - 같은 날짜·같은 금액이 3분(180초) 안에 두 번 오면(삼성월렛 + 카드사 앱 동시 알림 등) 1건만 넣는다.
+   - ledger_inbox 표가 아직 없으면 조용히 넘어가 기존 저장·동기화 동작에 영향을 주지 않는다. */
+var CARD_ALERT_APPS = ['현대카드','삼성카드','KB국민카드','롯데카드','신한카드','하나카드','우리카드','카카오뱅크','토스','네이버페이','삼성월렛','삼성페이'];
+var CARD_ALERT_WINDOW_SEC = 180;
+var CARD_ALERT_PAY_RE = /(승인|결제|출금|사용|충전|구매)/;
+var CARD_ALERT_INCOME_RE = /(입금|수입|급여|이자\s*입금|배당\s*지급)/;
+var CARD_ALERT_DECLINE_RE = /(거절|한도\s*초과|잔액\s*부족|사용\s*정지|분실|도난|승인\s*실패|결제\s*실패|비밀번호\s*오류)/;
+var CARD_ALERT_CANCEL_RE = /(승인\s*취소|결제\s*취소|취소\s*승인|매입\s*취소|부분\s*취소|전액\s*취소|환불|취소)/;
+var CARD_ALERT_NOTICE_RE = /(청구|명세서|결제\s*예정|이벤트|혜택|당첨|안내|공지|광고|쿠폰|포인트\s*소멸)/;
+var CARD_ALERT_AMOUNT_NOISE = /(잔액|잔여|누적|한도|포인트|캐시백|마일리지|할인|예상|이후|잔금|합계|총\s*금액)/;
+
+/* 앱 이름·본문에 나오는 카드사 이름 — 보유 결제수단 이름이 그대로 나오면 그것을 먼저 쓴다 */
+var CARD_ALERT_BRANDS = [
+  { name:'KB국민카드',   re:/KB\s*국민\s*카드|국민\s*카드|KB\s*카드/i },
+  { name:'현대카드',     re:/현대\s*카드/ },
+  { name:'삼성카드',     re:/삼성\s*카드/ },
+  { name:'롯데카드',     re:/롯데\s*카드/ },
+  { name:'신한카드',     re:/신한\s*카드/ },
+  { name:'하나카드',     re:/하나\s*카드/ },
+  { name:'우리카드',     re:/우리\s*카드/ },
+  { name:'NH농협카드',   re:/NH\s*(?:농협)?\s*카드|농협\s*카드/i },
+  { name:'BC카드',       re:/BC\s*카드|비씨\s*카드/i },
+  { name:'카카오뱅크',   re:/카카오\s*뱅크/ },
+  { name:'카카오페이',   re:/카카오\s*페이/ },
+  { name:'토스',         re:/토스/ },
+  { name:'네이버페이',   re:/네이버\s*페이/ },
+  { name:'삼성월렛',     re:/삼성\s*월렛|삼성\s*페이/ }
+];
+
+/* 가맹점 이름 → 분류. 사용자의 지출 분류(meta.expenseCategories) 안에서만 고른다.
+   순서가 중요하다: '쿠팡이츠'(식비)가 '쿠팡'(생활비)보다 먼저 걸리도록 식비를 앞에 둔다. */
+var CARD_ALERT_CAT_RULES = [
+  { aliases:['저축','투자','증권'], re:/증권|ISA|예탁금|펀드|ETF|적립식|청약/i },
+  { aliases:['구독'], re:/넷플릭스|유튜브\s*프리미엄|유튜브|멜론|지니뮤직|왓챠|티빙|웨이브|쿠팡\s*플레이|디즈니|애플\s*뮤직|스포티파이|챗지피티|ChatGPT|클로드|Claude|구글\s*원|마이크로소프트|MS\s*365/i },
+  { aliases:['교통','차량','주유','자동차'], re:/주유|GS\s*칼텍스|SK\s*엔크린|SK\s*에너지|S-OIL|에스오일|오일뱅크|주차|하이패스|통행료|택시|카카오\s*T|버스|지하철|코레일|SRT|KTX|대리\s*운전|정비|타이어|세차/i },
+  { aliases:['취미'], re:/골프|스크린\s*골프|연습장|가죽|공예|클라이밍|낚시|캠핑|테니스|수영|헬스|필라테스/ },
+  { aliases:['가족'], re:/키즈|어린이|유치원|아동|육아|장난감|토이|학원/ },
+  { aliases:['데이트'], re:/영화|CGV|롯데\s*시네마|메가박스|데이트|놀이공원|에버랜드|롯데월드|전시|공연/i },
+  { aliases:['식비','카페','식사','음식','밥'], re:/카페|커피|스타벅스|투썸|이디야|메가\s*커피|빽다방|컴포즈|파리바게뜨|배스킨|던킨|베이커리|빵|식당|국밥|김밥|분식|치킨|피자|버거|맥도날드|롯데리아|서브웨이|샐러드|중국집|반점|횟집|고기|갈비|삼겹|냉면|떡볶이|배달|배민|요기요|쿠팡이츠|뷔페|레스토랑|주점|호프/i },
+  { aliases:['생활비','생활','마트','편의점'], re:/편의점|GS25|CU\s*편의점|씨유|세븐일레븐|이마트\s*24|마트|이마트|홈플러스|롯데마트|코스트코|하나로|다이소|생활|세탁|약국|병원|의원|치과|한의원|안경|문구|무신사|올리브영|유니클로|쿠팡/i }
+];
+
+function cardAlertText(v){ return String(v == null ? '' : v); }
+function cardAlertEscape(s){ return String(s == null ? '' : s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/* 금액 — '잔액·누적·한도·포인트' 같은 숫자는 건너뛰고 결제 금액을 고른다 */
+function cardAlertAmounts(text){
+  var out = [], re = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원/g, m;
+  while ((m = re.exec(text))){
+    out.push({
+      value: Number(String(m[1]).replace(/,/g, '')),
+      index: m.index,
+      before: text.slice(Math.max(0, m.index - 12), m.index)
+    });
+  }
+  return out;
+}
+function cardAlertAmount(text){
+  var list = cardAlertAmounts(text), i;
+  for (i = 0; i < list.length; i++){
+    if (!CARD_ALERT_AMOUNT_NOISE.test(list[i].before)) return list[i].value;
+  }
+  return list.length ? list[0].value : 0;
+}
+
+/* 결제수단 — 보유 결제수단 이름 → 카드사 별칭 순. 없으면 빈 값(입력할 때 '기타'로 둔다). */
+function cardAlertMethod(text, data){
+  var methods = data && data.meta ? methodList(data) : DEFAULT_METHODS.slice();
+  var best = '', i, m;
+  for (i = 0; i < methods.length; i++){
+    m = String(methods[i] == null ? '' : methods[i]);
+    if (m.length >= 2 && text.indexOf(m) >= 0 && m.length > best.length) best = m;
+  }
+  if (best) return best;
+  for (i = 0; i < CARD_ALERT_BRANDS.length; i++){
+    if (CARD_ALERT_BRANDS[i].re.test(text)) return CARD_ALERT_BRANDS[i].name;
+  }
+  return '';
+}
+
+/* 가맹점 — [Web발신]·카드사 이름·날짜·금액·일시불/승인 같은 군더더기를 지운다 */
+function cardAlertMerchant(raw, method, appName){
+  var s = cardAlertText(raw);
+  s = s.replace(/\((?:Web|웹)?\s*발신\)/gi, ' ');
+  s = s.replace(/\[[^\]]{0,20}\]/g, ' ');
+  s = s.replace(/[\(\{][^\)\}]{0,20}[\)\}]/g, ' ');
+  s = s.replace(/\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}/g, ' ');
+  s = s.replace(/\d{1,2}\s*\/\s*\d{1,2}/g, ' ');
+  s = s.replace(/\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ');
+  s = s.replace(/\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?/g, ' ');
+  s = s.replace(/오전|오후/g, ' ');
+  s = s.replace(/(\d{1,3}(?:,\d{3})+|\d{1,10})\s*원/g, ' ');
+  s = s.replace(/\d{1,2}\s*개월/g, ' ');
+  s = s.replace(/(일시불|승인취소|승인|결제취소|취소|거절|결제|사용|출금|입금|충전|구매|누적|잔액|한도|포인트|캐시백|할인|무이자|할부|정상|완료|안내|알림|승인번호)/g, ' ');
+  s = s.replace(/[A-Za-z]{2,5}\s*발신/gi, ' ');
+  if (method) s = s.replace(new RegExp(cardAlertEscape(method), 'g'), ' ');
+  if (appName && appName !== method) s = s.replace(new RegExp(cardAlertEscape(appName), 'g'), ' ');
+  s = s.replace(/[\[\]\(\)\{\}<>"']/g, ' ');
+  s = s.replace(/[:|·,]/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[-–—\s]+|[-–—\s]+$/g, '').trim();
+  return s.slice(0, 40);
+}
+
+function cardAlertCategory(text, data){
+  var meta = (data && data.meta) || defaultMeta();
+  var list = meta.expenseCategories || [];
+  var i, j, k;
+  function pick(aliases){
+    for (i = 0; i < list.length; i++){
+      var key = String((list[i] && list[i].key) || '');
+      for (j = 0; j < aliases.length; j++){
+        if (key && key.indexOf(aliases[j]) >= 0) return key;
+      }
+    }
+    return '';
+  }
+  for (k = 0; k < CARD_ALERT_CAT_RULES.length; k++){
+    if (!CARD_ALERT_CAT_RULES[k].re.test(text)) continue;
+    var hit = pick(CARD_ALERT_CAT_RULES[k].aliases);
+    if (hit) return hit;
+  }
+  var other = pick(['기타']);
+  if (other) return other;
+  return list.length ? String(list[0].key) : '기타';
+}
+
+function cardAlertInstallmentMonths(text){
+  if (/일시불/.test(text)) return 0;
+  var m = /(\d{1,2})\s*개월/.exec(text);
+  if (!m) return 0;
+  var n = Number(m[1]);
+  return (n >= 2 && n <= 120) ? n : 0;
+}
+
+/* received_at(UTC ISO) → 한국 날짜 YYYY-MM-DD. 한국은 서머타임이 없어 +9시간 고정. */
+function cardAlertKstYmd(iso){
+  var t = Date.parse(cardAlertText(iso));
+  if (!isFinite(t)) return '';
+  var d = new Date(t + 9 * 3600 * 1000);
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+}
+
+/* 알림 한 건 해석. item = { id, app_name, title, body, received_at } */
+function parseCardNotification(item, data){
+  item = item || {};
+  var appName = cardAlertText(item.app_name != null ? item.app_name : item.app);
+  var title = cardAlertText(item.title);
+  var body = cardAlertText(item.body != null ? item.body : item.text);
+  var raw = (title + '\n' + body).trim();
+  var flat = raw.replace(/\s+/g, ' ').trim();
+  var hay = (appName + ' ' + flat).trim();
+  var receivedAt = cardAlertText(item.received_at || item.receivedAt);
+  var ts = Date.parse(receivedAt);
+  var p = {
+    ok:false, kind:'unknown', app: appName, title: title, body: body, raw: raw,
+    amount:0, method:'', merchant:'', category:'', installmentMonths:0,
+    date: receivedAt && isFinite(ts) ? cardAlertKstYmd(receivedAt) : ymd(new Date()),
+    receivedAt: receivedAt, ts: isFinite(ts) ? ts : null, reason:''
+  };
+  if (!flat){ p.reason = '빈 알림'; return p; }
+
+  p.amount = cardAlertAmount(flat);
+  p.method = cardAlertMethod(hay, data);
+  p.merchant = cardAlertMerchant(raw, p.method, appName);
+  p.category = cardAlertCategory((p.merchant + ' ' + flat), data);
+  p.installmentMonths = cardAlertInstallmentMonths(flat);
+
+  /* 입금·취소·거절·광고는 지출로 넣지 않는다 */
+  if (CARD_ALERT_INCOME_RE.test(flat)){ p.kind = 'income'; p.reason = '입금 알림'; return p; }
+  if (CARD_ALERT_DECLINE_RE.test(flat)){ p.kind = 'declined'; p.reason = '승인 거절·실패 알림'; return p; }
+  if (CARD_ALERT_CANCEL_RE.test(flat)){ p.kind = 'cancel'; p.reason = '취소·환불 알림'; return p; }
+  if (CARD_ALERT_NOTICE_RE.test(flat) && !/승인/.test(flat)){ p.kind = 'notice'; p.reason = '결제 알림이 아닌 안내'; return p; }
+  if (!CARD_ALERT_PAY_RE.test(hay)){ p.kind = 'other'; p.reason = '결제 문구 없음'; return p; }
+  if (!(p.amount > 0)){ p.kind = 'other'; p.reason = '금액을 찾지 못함'; return p; }
+  p.kind = 'payment';
+  p.ok = true;
+  return p;
+}
+
+/* 해석 결과 → 지출 내역. 메모에는 가맹점 이름이 들어간다. */
+function cardAlertEntry(p, data, stamp){
+  var method = p && p.method ? String(p.method) : '';
+  /* 결제수단을 못 알아보면 '기타'로 둔다 — '현금'으로 두면 계좌 잔액이 줄어 버린다 */
+  if (!method) method = '기타';
+  return {
+    id: uid(),
+    date: (p && p.date) || ymd(new Date()),
+    type: 'expense',
+    category: (p && p.category) || '기타',
+    method: method,
+    account: '',
+    toAccount: '',
+    amount: Math.max(0, Math.round(Number(p && p.amount) || 0)),
+    memo: String((p && p.merchant) || '').slice(0, 40),
+    instMonths: Math.max(0, Math.round(Number(p && p.installmentMonths) || 0)),
+    instId: '',
+    src: 'card',
+    receivedAt: cardAlertText(p && p.receivedAt),
+    createdAt: stamp || new Date().toISOString()
+  };
+}
+
+function cardAlertTime(entry){
+  if (!entry) return null;
+  var t = Date.parse(cardAlertText(entry.receivedAt || entry.createdAt));
+  return isFinite(t) ? t : null;
+}
+
+/* 중복 — 같은 날짜·같은 금액이 3분 안에 들어왔거나, 같은 알림(received_at)으로 이미 만든 내역 */
+function cardAlertIsDuplicate(cand, entries){
+  if (!cand || !Array.isArray(entries)) return false;
+  var ct = cardAlertTime(cand);
+  for (var i = 0; i < entries.length; i++){
+    var e = entries[i];
+    if (!e || e.type !== 'expense') continue;
+    if (String(e.date) !== String(cand.date)) continue;
+    if (Math.round(Number(e.amount) || 0) !== Math.round(Number(cand.amount) || 0)) continue;
+    if (cand.receivedAt && e.receivedAt && String(cand.receivedAt) === String(e.receivedAt)) return true;
+    var et = cardAlertTime(e);
+    if (ct != null && et != null && Math.abs(ct - et) <= CARD_ALERT_WINDOW_SEC * 1000) return true;
+  }
+  return false;
+}
+
+/* 해석한 알림들 → { add:[내역], skipped:[해석 결과] }. 들어온 시간 순서로 본다. */
+function planCardAlerts(parsed, data){
+  var existing = (data && data.entries) || [];
+  var add = [], skipped = [];
+  var list = (parsed || []).slice().sort(function(a, b){
+    var ta = a && a.ts != null ? a.ts : 0, tb = b && b.ts != null ? b.ts : 0;
+    return ta - tb;
+  });
+  for (var i = 0; i < list.length; i++){
+    var p = list[i];
+    if (!p || !p.ok){ skipped.push(p); continue; }
+    var e = cardAlertEntry(p, data);
+    if (cardAlertIsDuplicate(e, existing) || cardAlertIsDuplicate(e, add)){ skipped.push(p); continue; }
+    add.push(e);
+  }
+  return { add: add, skipped: skipped };
+}
+
+/* 개인 토큰 — lk_ + 24자리 16진수 */
+function cardAlertToken(){
+  var hex = '', i, a;
+  try {
+    if (typeof crypto !== 'undefined' && crypto && crypto.getRandomValues && typeof Uint32Array !== 'undefined'){
+      a = new Uint32Array(4);
+      crypto.getRandomValues(a);
+      for (i = 0; i < a.length; i++) hex += ('00000000' + a[i].toString(16)).slice(-8);
+    }
+  } catch (e) { hex = ''; }
+  if (hex.length < 24){
+    hex = '';
+    for (i = 0; i < 24; i++) hex += Math.floor(Math.random() * 16).toString(16);
+  }
+  return 'lk_' + hex.slice(0, 24);
+}
+
+function cardAlertWebhookUrl(){ return SYNC_URL + '/rest/v1/rpc/ingest_card_notification'; }
+function cardAlertHeadersJson(){
+  return '{\n  "apikey": "' + SYNC_KEY + '",\n  "Authorization": "Bearer ' + SYNC_KEY + '",\n  "Content-Type": "application/json"\n}';
+}
+function cardAlertBodyTemplate(token){
+  return '{ "p_token": "' + cardAlertText(token) + '", "p_app": "{not_app_name}", "p_title": "{not_title}", "p_body": "{notification}" }';
+}
+
 /* ==================== LOGIC END ==================== */
 </script>
 
@@ -3090,7 +3449,7 @@ function createSyncEngine(options){
     getData: function(){ return state.data; },
     setData: function(raw){ state.data = normalizeData(raw); },
     isPristine: function(){ return isDataEmpty() || ledgerLooksSample(state.data); },
-    onStatus: function(){ renderSyncUI(); },
+    onStatus: function(st){ renderSyncUI(); if (st === 'synced') pollCardInbox(); },
     onRemoteApplied: function(){
       state.cycle = cycleKeyForDate(today());
       /* 다른 기기에서 받은 자료에도 지금 시세를 다시 얹는다 */
@@ -3283,6 +3642,297 @@ function createSyncEngine(options){
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2200);
+  }
+
+  /* ================= 카드 결제 알림 자동 입력 (MacroDroid) =================
+     설정 카드의 UI · 개인 토큰 발급/보관 · ledger_inbox 폴링.
+     표가 없거나 네트워크가 안 되면 조용히 넘어가 기존 저장·동기화를 방해하지 않는다. */
+  var CARD_TOKEN_KEY = 'jinhyun.ledger.cardToken.v1';
+  var cardAlertTokenCache = null;
+  var cardInboxBusy = false;
+  var cardInboxMissing = false;
+  var cardInboxLastAt = 0;
+
+  function cardAlertTokenValue(){
+    if (cardAlertTokenCache != null) return cardAlertTokenCache;
+    var v = '';
+    try { v = storeGet(CARD_TOKEN_KEY) || ''; } catch (e) { v = ''; }
+    cardAlertTokenCache = String(v);
+    return cardAlertTokenCache;
+  }
+  function setCardAlertToken(t){
+    cardAlertTokenCache = String(t || '');
+    storeSet(CARD_TOKEN_KEY, cardAlertTokenCache);
+  }
+  function cardInboxHeaders(token, extra){
+    var h = {
+      'apikey': SYNC_KEY,
+      'Authorization': 'Bearer ' + (token || SYNC_KEY),
+      'Accept': 'application/json',
+      'Content-Type': 'application/json'
+    };
+    if (extra) Object.keys(extra).forEach(function(k){ h[k] = extra[k]; });
+    return h;
+  }
+  function cardAlertRequest(url, init){
+    if (typeof fetch !== 'function') return null;
+    try { return fetch(url, init); } catch (e) { return null; }
+  }
+
+  /* 저장해 둔 토큰이 없으면 클라우드에서 한 번 가져온다(다른 기기에서 발급했을 수 있음) */
+  function loadCardAlertToken(cb){
+    if (!Sync || !Sync.isLoggedIn()){ if (cb) cb(null); return; }
+    var s = Sync.currentSession() || {};
+    var url = SYNC_URL + '/rest/v1/ledger_webhook_tokens?user_id=eq.' + encodeURIComponent(s.user_id) + '&select=token';
+    var res = cardAlertRequest(url, { headers: cardInboxHeaders(s.access_token), cache:'no-store' });
+    if (!res || typeof res.then !== 'function'){ if (cb) cb(null); return; }
+    res.then(function(r){
+      if (!r || r.ok === false) throw new Error('token ' + (r && r.status));
+      return (typeof r.json === 'function') ? r.json() : r;
+    }).then(function(rows){
+      var t = Array.isArray(rows) && rows[0] ? String(rows[0].token || '') : '';
+      if (t && t !== cardAlertTokenValue()){
+        setCardAlertToken(t);
+        if (state.modal && state.modal.type === 'settings') renderModal();
+      }
+      if (cb) cb(t || null);
+    }, function(){
+      if (cb) cb(null);
+    });
+  }
+
+  function issueCardAlertToken(){
+    if (!syncLogged()){ toast('먼저 클라우드 동기화에 로그인해 주세요'); return; }
+    var s = Sync.currentSession() || {};
+    var token = cardAlertToken();
+    var url = SYNC_URL + '/rest/v1/ledger_webhook_tokens?on_conflict=user_id';
+    var res = cardAlertRequest(url, {
+      method: 'POST',
+      headers: cardInboxHeaders(s.access_token, { 'Prefer':'resolution=merge-duplicates,return=representation' }),
+      body: JSON.stringify({ user_id: s.user_id, token: token })
+    });
+    if (!res || typeof res.then !== 'function'){ toast('토큰을 발급하지 못했어요 · 연결을 확인해 주세요'); return; }
+    res.then(function(r){
+      if (!r || r.ok === false){
+        toast(r && r.status === 404 ? '먼저 SQL을 실행해 표를 만들어 주세요' : '토큰을 발급하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+        return;
+      }
+      setCardAlertToken(token);
+      if (state.modal && state.modal.type === 'settings') renderModal();
+      toast('토큰을 발급했어요 · MacroDroid 본문을 새로 복사해 주세요');
+    }, function(){
+      toast('토큰을 발급하지 못했어요 · 연결을 확인해 주세요');
+    });
+  }
+
+  function legacyCopyCardText(text, okMsg){
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      if (ta.style){ ta.style.position = 'fixed'; ta.style.opacity = '0'; }
+      document.body.appendChild(ta);
+      if (ta.select) ta.select();
+      document.execCommand('copy');
+      if (ta.remove) ta.remove();
+      toast(okMsg);
+    } catch (e) {
+      toast('복사하지 못했어요 · 길게 눌러 직접 복사해 주세요');
+    }
+  }
+  function copyCardText(text, okMsg){
+    if (!text){ toast('복사할 내용이 없어요'); return; }
+    try {
+      if (typeof navigator !== 'undefined' && navigator && navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ toast(okMsg); }, function(){ legacyCopyCardText(text, okMsg); });
+        return;
+      }
+    } catch (e) {}
+    legacyCopyCardText(text, okMsg);
+  }
+
+  function cardParseResultHtml(p){
+    if (!p) return '';
+    if (!p.ok){
+      return '<div class="hint" style="color:var(--warn-fg)">넣지 않아요 · ' + esc(p.reason || '알 수 없는 알림') +
+        (p.amount ? ' (금액 ' + won(p.amount) + '원)' : '') + '</div>';
+    }
+    return '<div class="sc-row"><span>금액</span><b>' + won(p.amount) + '원</b></div>' +
+      '<div class="sc-row"><span>분류</span><b>' + esc(p.category) + '</b></div>' +
+      '<div class="sc-row"><span>결제수단</span><b>' + esc(p.method || '기타') + '</b></div>' +
+      '<div class="sc-row"><span>가맹점(메모)</span><b>' + esc(p.merchant || '-') + '</b></div>' +
+      '<div class="sc-row"><span>날짜</span><b>' + esc(p.date) + '</b></div>' +
+      '<div class="sc-row"><span>할부</span><b>' + (p.installmentMonths ? p.installmentMonths + '개월' : '일시불') + '</b></div>';
+  }
+
+  function runCardParseTest(){
+    var ta = document.getElementById('cardTestText');
+    var text = ta ? String(ta.value || '') : '';
+    var box = document.getElementById('cardTestResult');
+    if (!box) return;
+    if (!text.trim()){
+      box.innerHTML = '<div class="hint">알림 문구를 붙여넣고 다시 눌러 주세요.</div>';
+      return;
+    }
+    var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
+    box.innerHTML = cardParseResultHtml(p);
+  }
+
+  function cardAlertCardHtml(){
+    var head = '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">MacroDroid</span></div></div>';
+    if (!syncLogged()){
+      return '<div class="card" style="padding:12px" id="cardAlertCard">' + head +
+        '<div class="hint">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다. 로그인한 계정에만 알림이 쌓이고, 이 앱이 열릴 때 지출 내역으로 자동 입력합니다.</div>' +
+        '<div class="hint" style="margin-top:6px">카드사 앱 알림을 MacroDroid가 받아 클라우드로 보내는 방식이라 <b>휴대폰(안드로이드)</b>에서만 동작합니다.</div>' +
+        '</div>';
+    }
+    var token = cardAlertTokenValue();
+    return '<div class="card" style="padding:12px" id="cardAlertCard">' + head +
+      '<div class="hint">카드사 앱 알림을 <b>MacroDroid</b>가 클라우드로 보내면, 이 앱을 열 때(또는 동기화할 때) <b>지출 내역에 자동으로</b> 적습니다. 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
+      '<div class="field" style="margin-top:10px"><label>개인 토큰</label>' +
+        (token
+          ? '<div class="input" style="height:auto;padding:10px 12px;word-break:break-all;font-size:12px;font-weight:700">' + esc(token) + '</div>'
+          : '<div class="hint">아직 없어요. 아래 <b>토큰 발급</b>을 눌러 주세요. (Supabase SQL을 먼저 실행해야 합니다)</div>') +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+        '<button class="btn btn-soft btn-sm" data-action="card-token-issue">' + (token ? '🔑 토큰 재발급' : '🔑 토큰 발급') + '</button>' +
+        (token ? '<button class="btn btn-sm" data-action="card-token-copy">📋 토큰 복사</button>' : '') +
+      '</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<div class="sc-t" style="font-size:12.5px;margin-bottom:6px">① Supabase 에 표 만들기 (처음 한 번)</div>' +
+      '<button class="btn btn-soft btn-sm btn-block" data-action="card-sql-copy">📋 SQL 복사</button>' +
+      '<div class="hint" style="margin-top:6px">Supabase 대시보드 › SQL Editor 에 붙여넣고 <b>Run</b>. 여러 번 실행해도 안전합니다.</div>' +
+      '<div class="sc-t" style="font-size:12.5px;margin:12px 0 6px">② MacroDroid 매크로 만들기</div>' +
+      '<div class="hint">트리거 <b>알림 수신</b>(카드사 앱 선택) → 동작 <b>HTTP 요청</b> → 방식 <b>POST</b>. 아래 Webhook URL·헤더·본문을 복사해 넣습니다. 본문의 {not_app_name}·{not_title}·{notification}은 MacroDroid <b>매직 텍스트</b>(알림 앱 이름·제목·내용)입니다.</div>' +
+      '<div class="btn-row" style="margin-top:8px">' +
+        '<button class="btn btn-sm" data-action="card-url-copy">📋 Webhook URL</button>' +
+        '<button class="btn btn-sm" data-action="card-headers-copy">📋 헤더</button>' +
+        '<button class="btn btn-sm" data-action="card-body-copy">📋 본문(JSON)</button>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:6px;word-break:break-all">POST ' + esc(cardAlertWebhookUrl()) + '</div>' +
+      '<div class="sc-t" style="font-size:12.5px;margin:12px 0 6px">③ 카드로 결제해 확인</div>' +
+      '<div class="hint">결제한 뒤 이 앱을 열면 <b>⚡ 카드 알림 N건 자동 입력했어요</b> 토스트가 뜹니다. 바로 확인하려면 아래 버튼을 누르세요.</div>' +
+      '<button class="btn btn-sm btn-block" style="margin-top:8px" data-action="card-inbox-check">⚡ 지금 확인</button>' +
+      '<div class="sheet-divider"></div>' +
+      '<div class="sc-t" style="font-size:12.5px;margin-bottom:6px">파서 테스트</div>' +
+      '<textarea class="input" id="cardTestText" rows="3" placeholder="예) [현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인"></textarea>' +
+      '<button class="btn btn-soft btn-sm btn-block" style="margin-top:8px" data-action="card-parse-test">🔍 파싱해 보기</button>' +
+      '<div id="cardTestResult" style="margin-top:8px"></div>' +
+      '<div class="hint" style="margin-top:10px">지원 앱: ' + esc(CARD_ALERT_APPS.join(' · ')) + '. 취소·거절·입금·광고 알림은 넣지 않습니다.</div>' +
+      '</div>';
+  }
+
+  function pollCardInbox(opts){
+    opts = opts || {};
+    if (!Sync || !Sync.isLoggedIn()){
+      if (opts.manual) toast('먼저 클라우드 동기화에 로그인해 주세요');
+      return;
+    }
+    if (cardInboxBusy){ if (opts.manual) toast('카드 알림을 확인하는 중이에요'); return; }
+    if (cardInboxMissing && !opts.force) return;
+    var nowMs = Date.now();
+    if (!opts.force && nowMs - cardInboxLastAt < 30000) return;
+    var s = Sync.currentSession() || {};
+    cardInboxBusy = true;
+    cardInboxLastAt = nowMs;
+    var url = SYNC_URL + '/rest/v1/ledger_inbox?user_id=eq.' + encodeURIComponent(s.user_id) +
+      '&processed=eq.false&select=id,app_name,title,body,received_at&order=id.asc&limit=50';
+    var res = cardAlertRequest(url, { headers: cardInboxHeaders(s.access_token), cache:'no-store' });
+    if (!res || typeof res.then !== 'function'){
+      cardInboxBusy = false;
+      if (opts.manual) toast('카드 알림을 확인하지 못했어요');
+      return;
+    }
+    var failMsg = '카드 알림을 확인하지 못했어요';
+    res.then(function(r){
+      if (!r || r.ok === false){
+        if (r && (r.status === 404 || r.status === 400)){
+          cardInboxMissing = true;
+          failMsg = '먼저 SQL을 실행해 표를 만들어 주세요';
+        }
+        throw new Error('inbox');
+      }
+      return (typeof r.json === 'function') ? r.json() : r;
+    }).then(function(rows){
+      cardInboxBusy = false;
+      applyCardInboxRows(rows, opts);
+    }, function(){
+      cardInboxBusy = false;
+      if (opts.manual) toast(failMsg);
+    });
+  }
+
+  function applyCardInboxRows(rows, opts){
+    rows = Array.isArray(rows) ? rows : [];
+    if (!rows.length){
+      if (opts && opts.manual) toast('새 카드 알림이 없어요');
+      return;
+    }
+    var parsed = rows.map(function(r){ return parseCardNotification(r, state.data); });
+    var plan = planCardAlerts(parsed, state.data);
+    plan.add.forEach(function(e){
+      state.data.entries.push(e);
+      if (e.instMonths) syncEntryInstallment(state.data, e);
+    });
+    var ids = [];
+    rows.forEach(function(r){ var n = Number(r && r.id); if (n > 0) ids.push(n); });
+    if (plan.add.length){
+      state.cycle = cycleKeyForDate(today());
+      persist();
+      renderAll();
+    }
+    markCardInbox(ids);
+    if (plan.add.length){
+      toast('⚡ 카드 알림 ' + plan.add.length + '건 자동 입력했어요' +
+        (plan.skipped.length ? ' · ' + plan.skipped.length + '건 건너뜀' : ''));
+    } else if (opts && opts.manual){
+      toast('새로 넣을 알림이 없어요 · ' + plan.skipped.length + '건 건너뜀');
+    }
+  }
+
+  /* 처리한 알림은 processed=true 로 표시해 다음에 다시 넣지 않는다 */
+  function markCardInbox(ids){
+    if (!ids || !ids.length) return;
+    var s = Sync && Sync.currentSession ? Sync.currentSession() : null;
+    if (!s || !s.access_token) return;
+    var url = SYNC_URL + '/rest/v1/ledger_inbox?id=in.(' + ids.join(',') + ')&user_id=eq.' + encodeURIComponent(s.user_id);
+    var res = cardAlertRequest(url, {
+      method: 'PATCH',
+      headers: cardInboxHeaders(s.access_token, { 'Prefer':'return=minimal' }),
+      body: JSON.stringify({ processed: true })
+    });
+    if (res && typeof res.then === 'function') res.then(function(){}, function(){});
+  }
+
+  function cardPasteForm(){
+    return '<div class="stack-sm">' +
+      '<div class="field"><label for="cardPasteText">카드 결제 알림·문자를 붙여넣으세요</label>' +
+        '<textarea class="input" id="cardPasteText" rows="4" placeholder="예) [현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인"></textarea></div>' +
+      '<button type="button" class="btn btn-primary btn-block" data-action="card-paste-apply">입력 폼에 채우기</button>' +
+      '<div class="hint">금액·결제수단·분류·가맹점(메모)·할부 개월을 알아서 채웁니다. 저장은 입력 폼의 <b>기록 추가</b>로 해 주세요.</div>' +
+      '</div>';
+  }
+
+  function applyPastedCard(){
+    var ta = document.getElementById('cardPasteText');
+    var text = ta ? String(ta.value || '') : '';
+    if (!text.trim()){ toast('알림 문구를 붙여넣어 주세요'); return; }
+    var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
+    if (!p.ok){ toast('자동 입력하지 않는 알림이에요 · ' + (p.reason || '알 수 없는 알림')); return; }
+    if (state.editingEntry) resetEntryForm(true);
+    state.entryType = 'expense';
+    state.entryCategory = p.category;
+    state.payMode = p.installmentMonths ? 'installment' : 'single';
+    if (p.installmentMonths) state.instMonths = p.installmentMonths;
+    document.getElementById('entryAmount').value = won(p.amount);
+    clearMoneyPreview('entryAmount');
+    document.getElementById('entryDate').value = p.date || ymd(today());
+    document.getElementById('entryMemo').value = p.merchant || '';
+    var mSel = document.getElementById('entryMethod');
+    if (mSel && meta().methods.indexOf(p.method) >= 0) mSel.value = p.method;
+    closeModal();
+    renderEntryControls();
+    toast('알림에서 채웠어요 · ' + wonUnit(p.amount));
   }
 
   var ICO = {
@@ -5111,7 +5761,7 @@ function createSyncEngine(options){
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
-    return '<div class="stack-sm">' + syncCardHtml() +
+    return '<div class="stack-sm">' + syncCardHtml() + cardAlertCardHtml() +
       '<div class="card" style="padding:12px">' +
         '<div class="sc-h"><div class="sc-t">🗓️ 가계부 시작 주기</div></div>' +
         '<form id="sheetForm" autocomplete="off" novalidate>' +
@@ -5306,6 +5956,8 @@ function createSyncEngine(options){
       html = modalShell(m.method ? ('카드 이용기간 · ' + m.method) : '카드 이용기간 (청구 기준)', cardBillingForm(m.method));
     } else if (m.type === 'cardSetting') {
       html = modalShell('카드 설정', cardSettingForm(m.method));
+    } else if (m.type === 'cardPaste') {
+      html = modalShell('알림·문자 붙여넣기', cardPasteForm());
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -5865,8 +6517,18 @@ function createSyncEngine(options){
         toast(el.getAttribute('data-method') + ' 내역만 보는 중');
         break;
 
-      case 'open-settings': openModal('settings'); renderSyncUI(); break;
+      case 'open-settings': openModal('settings'); renderSyncUI(); loadCardAlertToken(); break;
       case 'open-sync': openModal('settings'); renderSyncUI(); break;
+      case 'card-token-issue': issueCardAlertToken(); break;
+      case 'card-token-copy': copyCardText(cardAlertTokenValue(), '토큰을 복사했어요'); break;
+      case 'card-sql-copy': copyCardText(MACRODROID_SQL, 'SQL을 복사했어요 · Supabase SQL Editor 에 붙여넣고 Run'); break;
+      case 'card-url-copy': copyCardText(cardAlertWebhookUrl(), 'Webhook URL을 복사했어요'); break;
+      case 'card-headers-copy': copyCardText(cardAlertHeadersJson(), '헤더를 복사했어요'); break;
+      case 'card-body-copy': copyCardText(cardAlertBodyTemplate(cardAlertTokenValue()), 'MacroDroid 본문(JSON)을 복사했어요'); break;
+      case 'card-parse-test': runCardParseTest(); break;
+      case 'card-inbox-check': pollCardInbox({ force:true, manual:true }); break;
+      case 'card-paste': openModal('cardPaste'); break;
+      case 'card-paste-apply': applyPastedCard(); break;
       case 'dismiss-sync-banner': dismissSyncBanner(); break;
       case 'sync-login': doSyncAuth('login'); break;
       case 'sync-signup': doSyncAuth('signup'); break;
