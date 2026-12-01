@@ -539,7 +539,8 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 
 /* tablet / desktop */
 @media (min-width:820px){
-  .tabbar{position:static;max-width:1080px;margin:0 auto;padding:2px 14px 0;gap:7px;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0}
+  .topbar-inner,.app-main,.tabbar{max-width:900px}
+  .tabbar{position:static;max-width:900px;margin:0 auto;padding:2px 14px 0;gap:7px;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0}
   .tabbar button{flex:none;flex-direction:row;gap:7px;padding:10px 17px;border-radius:999px;background:var(--card);font-size:13.5px;color:var(--sub);font-weight:700;box-shadow:var(--shadow)}
   .tabbar button.on{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(49,130,246,.24)}
   .tabbar .short{display:none}
