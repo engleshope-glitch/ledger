@@ -1702,7 +1702,9 @@ function cardBillingReport(data, key, today){
   return {
     rows: rows, cards: cards, debits: debits, others: others, payDate: payDate, cycleKey: key,
     dueCards: dueCards, soonCards: soonCards,
-    dueTotal: sum(dueCards), soonTotal: sum(soonCards),
+    dueTotal: sum(dueCards.filter(function(x){ return !!x.settle; })),
+    dueNoAccountTotal: sum(dueCards.filter(function(x){ return !x.settle; })),
+    soonTotal: sum(soonCards),
     total: sum(cards), debitTotal: sum(debits), otherTotal: sum(others), allTotal: sum(rows)
   };
 }
@@ -3101,7 +3103,7 @@ function createSyncEngine(options){
       var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
       var settleName = r.settle ? accountName(r.settle) : '';
       var dueBadge = r.due
-        ? '<span class="badge ok">출금 완료</span>'
+        ? (r.settle ? '<span class="badge ok">출금 완료</span>' : '<span class="badge grey">결제일 지남</span>')
         : '<span class="badge grey">청구 예정</span>';
       var segs = ['variable','fixed','sub','installment'].map(function(k){
         var w = r.total > 0 ? r[k] / r.total * 100 : 0;
