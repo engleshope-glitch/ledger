@@ -530,9 +530,9 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
       <div id="entriesPeriodHost"></div>
 
       <div class="viewbar">
-        <div class="seg" id="entryViewSeg" role="tablist" aria-label="내역 보기 방식">
-          <button type="button" class="on" data-entry-view="list" role="tab">목록</button>
-          <button type="button" data-entry-view="calendar" role="tab">달력</button>
+        <div class="seg" id="entryViewSeg" role="group" aria-label="내역 보기 방식">
+          <button type="button" class="on" data-entry-view="list" aria-pressed="true">목록</button>
+          <button type="button" data-entry-view="calendar" aria-pressed="false">달력</button>
         </div>
       </div>
 
@@ -3225,7 +3225,9 @@ function createSyncEngine(options){
     var seg = document.getElementById('entryViewSeg');
     if (seg) $$('button', seg).forEach(function(b){
       var v = b.getAttribute('data-entry-view');
-      b.classList.toggle('on', v === (isCal ? 'calendar' : 'list'));
+      var on = v === (isCal ? 'calendar' : 'list');
+      b.classList.toggle('on', on);
+      if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     var cal = document.getElementById('calCard');
     var listCard = document.getElementById('listCard');
