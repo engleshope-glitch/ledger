@@ -444,11 +444,11 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 </header>
 
 <nav class="tabbar" id="tabbar">
-  <button data-tab="summary" class="on">
+  <button data-tab="summary">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11"/><path d="M10 20V4"/><path d="M16 20v-6"/><path d="M22 20H2"/></svg>
     <span><span class="short">결산</span><span class="long">결산</span></span>
   </button>
-  <button data-tab="entries">
+  <button data-tab="entries" class="on">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
     <span><span class="short">내역</span><span class="long">내역</span></span>
   </button>
@@ -467,11 +467,11 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 </nav>
 
 <main class="app-main">
-  <section class="view active" data-view="summary">
+  <section class="view" data-view="summary">
     <div class="stack" id="summaryRoot"></div>
   </section>
 
-  <section class="view" data-view="entries">
+  <section class="view active" data-view="entries">
     <div class="stack">
       <div id="entriesPeriodHost"></div>
 
@@ -1961,7 +1961,7 @@ function createSyncEngine(options){
   var state = {
     data: emptyData(),
     cycle: cycleKeyForDate(new Date()),
-    tab: 'summary',
+    tab: 'entries',
     sumView: 'summary',
     cardMode: 'cycle',
     entryType: 'expense',
@@ -4178,7 +4178,7 @@ function createSyncEngine(options){
     document.getElementById('entryDate').value = ymd(today());
     bind();
     renderAll();
-    setTab('summary');
+    setTab(state.tab);
     renderSyncUI();
     if (Sync) Sync.start();
     if (!state.storageOk) toast('이 브라우저에서는 저장이 안 될 수 있어요');

@@ -28,6 +28,7 @@
 
 ## 보기
 
+- 앱을 열면 **내역** 탭(지출·수입·이체 입력)부터 보입니다. 결산은 탭에서 볼 수 있습니다.
 - 앱: https://engleshope-glitch.github.io/ledger/
 - 저장소: https://github.com/engleshope-glitch/ledger
 
