@@ -725,7 +725,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.13';
+var APP_VERSION = '2.14';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2257,10 +2257,29 @@ function divCycleInfo(cycle){
   for (var i = 0; i < DIV_CYCLES.length; i++) if (DIV_CYCLES[i].key === cycle) return DIV_CYCLES[i];
   return DIV_CYCLES[0];
 }
+/* 배당 입력 방식 — 주당 배당금을 모르고 '매달 통장에 들어오는 금액'만 아는 경우도 넣을 수 있다.
+   per·year 는 예전부터 쓰던 값이라 그대로 두고(저장된 데이터·백업 100% 호환), 총액 방식만 새로 더한다. */
+var DIV_MODES = [
+  { key:'per',           label:'1회 주당 배당금', amountLabel:'주당 배당금',
+    hint:'세전 기준입니다. 월·분기·반기배당은 1회 지급액을 넣으면 연 배당금을 자동으로 계산합니다.' },
+  { key:'year',          label:'연 주당 배당금',  amountLabel:'주당 연 배당금',
+    hint:'세전 기준입니다. 주당 1년치 배당금을 넣으면 연 배당금을 바로 계산합니다.' },
+  { key:'total_monthly', label:'월 배당금(총액)', amountLabel:'월 배당금 (총액)',
+    hint:'세전 기준입니다. 매달 들어오는 배당금을 모두 더한 금액을 넣으면 연 예상 배당은 ×12로 계산합니다. 수식(예: 15000+20000)도 됩니다.' },
+  { key:'total_payout',  label:'1회 수령 총액',   amountLabel:'1회 수령 금액 (총액)',
+    hint:'세전 기준입니다. 한 번 지급받을 때 들어오는 총액을 넣으면 배당 주기의 연간 횟수를 곱해 연 배당을 계산합니다.' },
+  { key:'total_annual',  label:'연 배당금 총액',  amountLabel:'연 배당금 (총액)',
+    hint:'세전 기준입니다. 1년 동안 받는 배당금 총액을 넣으면 월 평균은 ÷12로 계산합니다.' }
+];
+function divModeInfo(mode){
+  for (var i = 0; i < DIV_MODES.length; i++) if (DIV_MODES[i].key === mode) return DIV_MODES[i];
+  return DIV_MODES[0];
+}
+function isTotalDivMode(mode){ return /^total_/.test(divModeInfo(mode).key); }
 function normalizeStock(s){
   s = s || {};
   var cycle = divCycleInfo(s.divCycle).key;
-  var mode = s.divMode === 'year' ? 'year' : 'per';
+  var mode = divModeInfo(s.divMode).key;
   var qty = Number(s.qty);
   qty = isFinite(qty) && qty > 0 ? Math.round(qty * 10000) / 10000 : 0;
   var avg = Math.round(Number(s.avgPrice) || 0);
@@ -2287,15 +2306,35 @@ function stockNumbers(s){
   var pnl = evalValue - cost;
   var pnlPct = cost > 0 ? Math.round(pnl / cost * 1000) / 10 : 0;
   var info = divCycleInfo(s && s.divCycle);
+  var mode = divModeInfo(s && s.divMode).key;
   var amount = Number(s && s.divAmount) || 0;
-  var perShareYear = info.times <= 0 ? 0 : (s && s.divMode === 'year' ? amount : amount * info.times);
-  var annualDiv = Math.round(perShareYear * qty);
+  var perShareYear = 0, annualDiv = 0, perPayment = 0;
+  if (mode === 'total_monthly'){
+    /* 매달 받는 총액 → 연 예상 = ×12 (배당 주기와 상관없이 월배당으로 본다) */
+    annualDiv = Math.round(amount * 12);
+    perPayment = amount;
+    perShareYear = qty > 0 ? annualDiv / qty : 0;
+  } else if (mode === 'total_annual'){
+    annualDiv = Math.round(amount);
+    perPayment = info.times > 0 ? amount / info.times : amount;
+    perShareYear = qty > 0 ? annualDiv / qty : 0;
+  } else if (mode === 'total_payout'){
+    /* 1회 수령 총액 × 연간 지급 횟수 (배당 주기를 고르지 않았으면 1회로 본다) */
+    var payTimes = info.times > 0 ? info.times : 1;
+    annualDiv = Math.round(amount * payTimes);
+    perPayment = amount;
+    perShareYear = qty > 0 ? annualDiv / qty : 0;
+  } else {
+    perShareYear = info.times <= 0 ? 0 : (mode === 'year' ? amount : amount * info.times);
+    annualDiv = Math.round(perShareYear * qty);
+    perPayment = info.times > 0 ? perShareYear / info.times : 0;
+  }
   return {
     qty: qty, avgPrice: avg, price: price, evalValue: evalValue, cost: cost,
     pnl: pnl, pnlPct: pnlPct,
-    divTimes: info.times, divLabel: info.label,
+    divTimes: info.times, divLabel: info.label, divMode: mode, divAmount: amount,
     perShareYear: Math.round(perShareYear * 100) / 100,
-    perPayment: info.times > 0 ? Math.round((perShareYear / info.times) * 100) / 100 : 0,
+    perPayment: Math.round(perPayment * 100) / 100,
     annualDiv: annualDiv, monthlyDiv: Math.round(annualDiv / 12),
     yieldPct: evalValue > 0 ? Math.round(annualDiv / evalValue * 1000) / 10 : 0,
     yieldCostPct: cost > 0 ? Math.round(annualDiv / cost * 1000) / 10 : 0
@@ -3463,9 +3502,21 @@ function createSyncEngine(options){
   }
 
   /* ================= 주식 · 배당주 ================= */
+  /* 종목 카드의 배당 한 줄 — 입력 방식에 따라 말이 다르다.
+     주당 배당금 방식은 '주당 …', 총액 방식은 '월 35,000원 · 연 420,000원'처럼 받는 금액 그대로 보여 준다. */
   function stockDivText(s, n){
-    if (!n.divTimes || !n.annualDiv) return '배당 정보 없음';
-    var perTxt = s.divMode === 'year' ? ('주당 연 ' + won(s.divAmount) + '원') : ('1회 주당 ' + won(s.divAmount) + '원');
+    var mode = n.divMode || divModeInfo(s && s.divMode).key;
+    if (!n.annualDiv) return '배당 정보 없음';
+    var perShareNotes = (n.qty > 0 && n.perShareYear > 0) ? ' (주당 약 ' + wonUnit(n.perShareYear) + ')' : '';
+    if (mode === 'total_monthly')
+      return '월배당 · 월 ' + wonUnit(n.monthlyDiv) + ' · 연 ' + wonUnit(n.annualDiv) + perShareNotes;
+    if (mode === 'total_annual')
+      return '연 ' + wonUnit(n.annualDiv) + ' · 월 평균 ' + wonUnit(n.monthlyDiv) + perShareNotes;
+    if (mode === 'total_payout')
+      return (n.divTimes > 0 ? n.divLabel + ' · ' : '') + '1회 ' + wonUnit(n.perPayment) +
+        ' → 연 ' + wonUnit(n.annualDiv) + ' (월 평균 ' + wonUnit(n.monthlyDiv) + ')';
+    if (!n.divTimes) return '배당 정보 없음';
+    var perTxt = mode === 'year' ? ('주당 연 ' + won(n.divAmount) + '원') : ('1회 주당 ' + won(n.divAmount) + '원');
     return n.divLabel + ' · ' + perTxt + ' → 연 ' + wonUnit(n.annualDiv) + ' (월 평균 ' + wonUnit(n.monthlyDiv) + ')';
   }
   function stockRowHtml(s){
@@ -3506,7 +3557,19 @@ function createSyncEngine(options){
       '<button class="btn btn-soft btn-block" data-action="add-stock" style="margin-top:12px">' + ICO.plus + ' 종목 추가</button>' +
       '<div class="hint" style="margin-top:10px">평가금액은 수량 × 현재가, 평가손익은 평가금액 − 매입금액(수량 × 평균 매수가)입니다. ' +
         '배당은 세전 기준이고, 월·분기·반기배당은 1회 주당 배당금 × 연간 지급 횟수로 연 배당금을 계산합니다. ' +
+        '주당 배당금을 모르면 배당 입력에서 「월 배당금(총액)」(또는 1회 수령 총액·연 배당금 총액)을 골라 받는 금액만 넣어도 됩니다. ' +
         '주식 평가금액은 지출·결산·달력 합계에 섞이지 않고 위 총 자산에만 더해집니다.</div></div>';
+  }
+  /* 배당 입력 방식을 바꿀 때 금액 칸의 이름·안내·예시도 함께 바꿔 준다.
+     「월 배당금(총액)」을 고르면 칸 이름이 '월 배당금 (총액)'이 되어 바로 총액을 칠 수 있다. */
+  function updateStockDivUi(mode){
+    var info = divModeInfo(mode);
+    var lab = document.getElementById('stDivAmountLabel');
+    if (lab) lab.textContent = info.amountLabel;
+    var hint = document.getElementById('stDivAmountLabelHint');
+    if (hint) hint.textContent = info.hint;
+    var el = document.getElementById('stDivAmount');
+    if (el && !el.value) el.placeholder = isTotalDivMode(info.key) ? (info.key === 'total_monthly' ? '예: 35000' : '예: 420000') : '0';
   }
   function updateStockPreview(){
     var host = document.getElementById('stockPreview');
@@ -3515,6 +3578,8 @@ function createSyncEngine(options){
     var avgEl = document.getElementById('stAvg');
     var priceEl = document.getElementById('stPrice');
     var divEl = document.getElementById('stDivAmount');
+    var modeSel = document.getElementById('stDivMode');
+    updateStockDivUi(modeSel ? modeSel.value : 'per');
     var bad = [avgEl, priceEl, divEl].some(function(e){ return e && moneyInputError(e.value); });
     if (bad){
       host.innerHTML = '<b class="neg" style="color:var(--neg)">수식을 확인해 주세요 (예: 71000*10)</b>';
@@ -3531,8 +3596,17 @@ function createSyncEngine(options){
     });
     var n = stockNumbers(s);
     var cls = n.pnl > 0 ? 'pos' : n.pnl < 0 ? 'neg' : '';
+    var divLine = (n.divMode === 'total_monthly')
+      ? ('월 배당 <b>' + wonUnit(n.monthlyDiv) + '</b> × 12 → 연 <b>' + wonUnit(n.annualDiv) + '</b>' +
+          (n.qty > 0 && n.perShareYear > 0 ? ' · 주당 약 <b>' + wonUnit(n.perShareYear) + '</b>' : ''))
+      : (n.divMode === 'total_annual')
+      ? ('연 배당 <b>' + wonUnit(n.annualDiv) + '</b> · 월 평균 <b>' + wonUnit(n.monthlyDiv) + '</b>' +
+          (n.qty > 0 && n.perShareYear > 0 ? ' · 주당 약 <b>' + wonUnit(n.perShareYear) + '</b>' : ''))
+      : (n.divMode === 'total_payout')
+      ? ('1회 <b>' + wonUnit(n.perPayment) + '</b> → 연 <b>' + wonUnit(n.annualDiv) + '</b> · 월 평균 <b>' + wonUnit(n.monthlyDiv) + '</b>')
+      : ('예상 연 배당 <b>' + wonUnit(n.annualDiv) + '</b> · 월 평균 <b>' + wonUnit(n.monthlyDiv) + '</b>');
     host.innerHTML = '평가금액 <b>' + wonUnit(n.evalValue) + '</b> · 평가손익 <b class="' + cls + '">' + signWon(n.pnl) + ' (' + signPct(n.pnlPct) + ')</b>' +
-      '<br>예상 연 배당 <b>' + wonUnit(n.annualDiv) + '</b> · 월 평균 <b>' + wonUnit(n.monthlyDiv) + '</b>';
+      '<br>' + divLine;
   }
 
   /* ================= account view ================= */
@@ -4374,8 +4448,8 @@ function createSyncEngine(options){
     }).join('');
   }
   function monthValue(){ var n = new Date(); return n.getFullYear() + '-' + pad2(n.getMonth()+1); }
-  function field(label, inner, hint){
-    return '<div class="field"><label>' + label + '</label>' + inner + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
+  function field(label, inner, hint, labelId){
+    return '<div class="field"><label' + (labelId ? ' id="' + labelId + '"' : '') + '>' + label + '</label>' + inner + (hint ? '<div class="hint"' + (labelId ? ' id="' + labelId + 'Hint"' : '') + '>' + hint + '</div>' : '') + '</div>';
   }
   /* 금액 입력칸 — 엑셀처럼 + − × ÷ 와 괄호를 그대로 치면 아래에 계산 결과를 바로 보여 준다.
      숫자만 치면 예전과 똑같이 동작한다. */
@@ -4556,6 +4630,11 @@ function createSyncEngine(options){
     var divPick = DIV_CYCLES.map(function(d){
       return '<option value="' + d.key + '"' + (d.key === s.divCycle ? ' selected' : '') + '>' + d.label + '</option>';
     }).join('');
+    var modeKey = divModeInfo(s.divMode).key;
+    var modeInfo = divModeInfo(modeKey);
+    var modePick = DIV_MODES.map(function(m){
+      return '<option value="' + m.key + '"' + (m.key === modeKey ? ' selected' : '') + '>' + m.label + '</option>';
+    }).join('');
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       field('구분 · 계좌', '<input class="input" id="stKind" maxlength="20" list="stockKindList" placeholder="ISA, 종합위탁, 연금저축, 일반" value="' + esc(s.kind) + '"><datalist id="stockKindList">' + kindPick + '</datalist>', '자유롭게 적어도 됩니다 (예: ISA, 종합위탁, 연금저축, 일반).') +
       field('종목명', '<input class="input" id="stName" maxlength="40" placeholder="예: TIGER 미국배당다우존스" value="' + esc(s.name) + '">') +
@@ -4566,9 +4645,9 @@ function createSyncEngine(options){
       field('현재가', moneyInput('stPrice', s.price ? won(s.price) : ''), '비워 두면 평균 매수가로 계산합니다. 계산식(예: 71000*1.05)도 됩니다.') +
       '<div class="form-grid">' +
         field('배당 주기', '<select class="input" id="stDivCycle">' + divPick + '</select>') +
-        field('배당 입력', '<select class="input" id="stDivMode"><option value="per"' + (s.divMode !== 'year' ? ' selected' : '') + '>1회 주당 배당금</option><option value="year"' + (s.divMode === 'year' ? ' selected' : '') + '>연 주당 배당금</option></select>') +
+        field('배당 입력', '<select class="input" id="stDivMode">' + modePick + '</select>', '월배당인데 주당 배당금을 모르면 「월 배당금(총액)」을 고르세요.') +
       '</div>' +
-      field('주당 배당금', moneyInput('stDivAmount', s.divAmount ? won(s.divAmount) : ''), '세전 기준입니다. 월·분기·반기배당은 1회 지급액을 넣으면 연 배당금을 자동으로 계산합니다.') +
+      field(modeInfo.amountLabel, moneyInput('stDivAmount', s.divAmount ? won(s.divAmount) : ''), modeInfo.hint, 'stDivAmountLabel') +
       '<div class="stock-preview" id="stockPreview"></div>' +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-stock" data-id="' + esc(s.id) + '">삭제</button>') +
@@ -5041,7 +5120,7 @@ function createSyncEngine(options){
     } else if (m.type === 'stock') {
       var stName = g('stName').value.trim();
       if (!stName) { toast('종목명을 입력해 주세요'); return; }
-      var stCheck = [['stAvg', '평균 매수가'], ['stPrice', '현재가'], ['stDivAmount', '주당 배당금']];
+      var stCheck = [['stAvg', '평균 매수가'], ['stPrice', '현재가'], ['stDivAmount', '배당 금액']];
       for (var si = 0; si < stCheck.length; si++){
         var stEl = g(stCheck[si][0]);
         if (stEl && moneyInputError(stEl.value)) { toast(stCheck[si][1] + ' 수식을 확인해 주세요'); return; }
