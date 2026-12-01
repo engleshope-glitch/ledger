@@ -3008,7 +3008,7 @@ function createSyncEngine(options){
         '<div class="inst-head"><div class="row-main"><div class="row-t">' + esc(i.name) +
           (i.entryId ? ' <span class="badge grey">지출에서 자동</span>' : '') + '</div>' +
           '<div class="row-s">' + esc(i.method) + '<span class="sep">·</span>매월 ' + i.day + '일<span class="sep">·</span>' + fmtDot(i.startMonth) + ' 시작' +
-          (acct ? '<span class="sep">·</span>' + esc(acct) : '') + '<span class="sep">·</span>원금 ' + wonUnit(principal) + '</div></div>' + +
+          (acct ? '<span class="sep">·</span>' + esc(acct) : '') + '<span class="sep">·</span>원금 ' + wonUnit(principal) + '</div></div>' +
           '<span class="badge' + badge + '">' + (st.done ? '완납' : st.paid + '/' + st.total + '개월') + '</span></div>' +
         '<div class="prog"><i style="width:' + Math.max(3, p) + '%"></i></div>' +
         '<div class="inst-foot"><span>월 ' + wonUnit(i.monthly) + '</span><span>' +
