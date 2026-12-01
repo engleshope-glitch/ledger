@@ -3213,9 +3213,11 @@ function createSyncEngine(options){
     var leftPct = pct === null ? null : Math.max(0, 100 - pct);
     var bal = c.balance;
     var balTxt = (bal > 0 ? '+' : (bal < 0 ? '−' : '')) + won(Math.abs(bal)) + '원';
-    var note = c.saving > 0
-      ? '저축·투자 ' + wonUnit(c.saving) + ' 포함 · 저축 제외 실지출 ' + wonUnit(c.realExpense)
-      : '변동지출 + 고정지출 + 구독 + 할부 = 총 지출';
+    var note = c.recurring === false
+      ? '가계부 시작 전(또는 아직 시작하지 않은) 기간이라 고정지출·구독은 넣지 않았어요'
+      : (c.saving > 0
+        ? '저축·투자 ' + wonUnit(c.saving) + ' 포함 · 저축 제외 실지출 ' + wonUnit(c.realExpense)
+        : '변동지출 + 고정지출 + 구독 + 할부 = 총 지출');
 
     return '<div class="hero">' +
       '<div class="eyebrow">' + c.range.title + (isCurrentCycle() ? ' · 진행 중' : ' · 지난 기록') + '</div>' +
