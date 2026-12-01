@@ -176,6 +176,56 @@ h1,h2,h3,p{margin:0}
 .date-head:first-child{border-top:0;padding-top:2px}
 .date-head .dh-sum{font-size:11px;font-weight:700}
 
+/* 내역 보기 전환 (목록 | 달력) */
+.viewbar{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:4px;box-shadow:var(--shadow)}
+.viewbar .seg button{padding:9px 6px}
+
+/* 달력(월간) */
+.cal-head{display:flex;align-items:center;gap:6px;margin-bottom:9px}
+.cal-title{flex:1;min-width:0;text-align:center;padding:2px 0}
+.cal-title b{display:block;font-size:15.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-title span{display:block;font-size:11px;color:var(--muted);font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-today{flex:none;height:34px;padding:0 11px;border-radius:11px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:800}
+.cal-today:active{transform:scale(.96)}
+.cal-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-bottom:4px;font-size:10.5px;font-weight:800;color:var(--muted);text-align:center}
+.cal-dow .sun{color:var(--neg)}
+.cal-dow .sat{color:#3b82f6}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.cal-cell{min-width:0;max-width:100%;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:52px;padding:5px 1px 3px;border-radius:10px;border:1px solid transparent;background:var(--card-2);color:var(--text);text-align:center}
+.cal-cell.is-empty{background:transparent;pointer-events:none}
+.cal-cell .cd{font-size:11px;font-weight:800;line-height:1.15;letter-spacing:-.03em}
+.cal-cell.sun .cd{color:var(--neg)}
+.cal-cell.sat .cd{color:#3b82f6}
+.cal-cell .ce,.cal-cell .ci{display:block;max-width:100%;font-size:9.5px;font-weight:800;line-height:1.2;letter-spacing:-.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-cell .ce{color:var(--neg)}
+.cal-cell .ci{color:var(--pos)}
+.cal-cell.today{border-color:var(--accent)}
+.cal-cell.sel{border-color:var(--accent);background:var(--card);box-shadow:inset 0 0 0 2px var(--accent-soft)}
+.cal-cell.sel .cd{color:var(--accent)}
+.cdots{display:flex;gap:2px;min-height:3px;line-height:0}
+.cdots .cdot{width:3px;height:3px;border-radius:50%;background:var(--muted);display:inline-block}
+.cal-sum{display:flex;gap:6px;margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}
+.cal-sum .cs{flex:1;min-width:0;text-align:center}
+.cal-sum .cs span{display:block;font-size:10.5px;color:var(--muted);font-weight:800}
+.cal-sum .cs b{display:block;margin-top:2px;font-size:12.5px;font-weight:800;letter-spacing:-.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-sum .cs b.neg{color:var(--neg)}
+.cal-sum .cs b.pos{color:var(--pos)}
+.cal-note{font-size:10.5px;color:var(--muted);font-weight:600;margin-top:7px;line-height:1.5}
+.cal-day{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
+.cal-day-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:2px}
+.cal-day-h .nums{font-size:11px;font-weight:700;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cal-day .btn{margin-top:10px}
+.cal-hint{padding:14px 4px 4px;text-align:center;font-size:12px;font-weight:700;color:var(--muted)}
+@media (max-width:370px){
+  .cal-grid,.cal-dow{gap:1px}
+  .cal-cell{min-height:48px;padding:4px 0 2px;border-radius:8px}
+  .cal-cell .cd{font-size:10.5px}
+  .cal-cell .ce,.cal-cell .ci{font-size:9px}
+}
+@media (prefers-color-scheme: dark){
+  .cal-dow .sat,.cal-cell.sat .cd{color:#60a5fa}
+}
+
 /* badges & switch */
 .badge{display:inline-flex;align-items:center;gap:3px;flex:none;font-size:10.5px;font-weight:800;padding:3px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
 .badge.warn{background:var(--warn-bg);color:var(--warn-fg)}
@@ -479,6 +529,15 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
     <div class="stack">
       <div id="entriesPeriodHost"></div>
 
+      <div class="viewbar">
+        <div class="seg" id="entryViewSeg" role="tablist" aria-label="내역 보기 방식">
+          <button type="button" class="on" data-entry-view="list" role="tab">목록</button>
+          <button type="button" data-entry-view="calendar" role="tab">달력</button>
+        </div>
+      </div>
+
+      <div class="card" id="calCard" hidden></div>
+
       <form class="card stack-sm" id="entryForm" autocomplete="off" novalidate>
         <div class="card-h" style="margin-bottom:2px">
           <h2 id="entryFormTitle">빠른 기록</h2>
@@ -543,7 +602,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
         </div>
       </form>
 
-      <div class="card">
+      <div class="card" id="listCard">
         <div class="card-h">
           <h2>내역</h2>
           <span class="sub" id="entriesSub"></span>
@@ -582,7 +641,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.4';
+var APP_VERSION = '2.5';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1015,6 +1074,76 @@ function entriesInCycle(data, key){
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return String(a.id) < String(b.id) ? 1 : -1;
   });
+}
+
+/* ---------- 달력(월간) 보기 ----------
+   날짜별 합계는 내역 원칙 그대로: 일반 지출은 그날 지출, 수입은 그날 수입,
+   이체는 어느 쪽에도 넣지 않고, 할부 원거래의 원금은 지출에 넣지 않는다(회차만 결산에 잡힘). */
+function entriesInMonth(data, ym){
+  var key = String(ym || '').slice(0, 7);
+  return (data.entries || []).filter(function(e){
+    return String(e.date || '').slice(0, 7) === key && !!(e.date || '').slice(0, 7);
+  }).sort(function(a, b){
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return String(a.id) < String(b.id) ? 1 : -1;
+  });
+}
+function dayTotals(entries){
+  var map = {};
+  (entries || []).forEach(function(e){
+    if (!e || !e.date) return;
+    var t = map[e.date] || (map[e.date] = {
+      expense:0, income:0, transfer:0, inst:0,
+      expenseCount:0, incomeCount:0, transferCount:0, instCount:0, count:0
+    });
+    var amt = Math.round(Number(e.amount) || 0);
+    t.count++;
+    if (e.type === 'income'){ t.income += amt; t.incomeCount++; return; }
+    if (e.type === 'transfer'){ t.transfer += amt; t.transferCount++; return; }
+    if (isInstEntry(e)){ t.inst += amt; t.instCount++; return; }  /* 원금은 지출 합계에서 뺀다 */
+    t.expense += amt; t.expenseCount++;
+  });
+  return map;
+}
+function monthTotals(entries){
+  var map = dayTotals(entries);
+  var out = { expense:0, income:0, transfer:0, inst:0, count:0, days:0 };
+  Object.keys(map).forEach(function(k){
+    var t = map[k];
+    out.expense += t.expense; out.income += t.income;
+    out.transfer += t.transfer; out.inst += t.inst;
+    out.count += t.count;
+    if (t.expense || t.income || t.transfer || t.inst) out.days++;
+  });
+  out.net = out.income - out.expense;
+  return out;
+}
+/* 일~토 7열 그리드. 앞뒤 빈칸은 null. */
+function calGrid(ym){
+  var p = parseYm(ym);
+  var first = new Date(p.y, p.m - 1, 1);
+  var pad = first.getDay();
+  var dim = daysInMonth(p.y, p.m);
+  var rows = Math.ceil((pad + dim) / 7);
+  var cells = [];
+  for (var i = 0; i < rows * 7; i++){
+    var dayNum = i - pad + 1;
+    if (dayNum < 1 || dayNum > dim) { cells.push(null); continue; }
+    var d = new Date(p.y, p.m - 1, dayNum);
+    cells.push({ ymd: ymd(d), day: dayNum, dow: d.getDay() });
+  }
+  return { y: p.y, m: p.m, pad: pad, days: dim, rows: rows, cells: cells, label: p.y + '년 ' + p.m + '월' };
+}
+/* 날짜칸에 들어갈 숫자. 만원 이상은 '1.5만'처럼 줄여 좁은 칸에서도 넘치지 않게 한다. */
+function calAmount(v){
+  var n = Math.abs(Math.round(Number(v) || 0));
+  if (!n) return '0';
+  if (n < 10000) return won(n);
+  if (n < 1000000){
+    var m = Math.round(n / 1000) / 10;
+    return (m === Math.round(m) ? String(Math.round(m)) : m.toFixed(1)) + '만';
+  }
+  return won(Math.round(n / 10000)) + '만';
 }
 
 function computeCycle(key, data, today){
@@ -2024,6 +2153,9 @@ function createSyncEngine(options){
     entryType: 'expense',
     entryCategory: '',
     entryFilter: { mode:'all', method:'' },
+    entryView: 'list',
+    calMonth: ymKey(new Date().getFullYear(), new Date().getMonth() + 1),
+    calDay: ymd(new Date()),
     editingEntry: null,
     payMode: 'single',
     instMonths: 3,
@@ -2073,6 +2205,7 @@ function createSyncEngine(options){
 
   /* ================= cloud sync (UI) ================= */
   var SYNC_BANNER_KEY = 'jinhyun.ledger.sync.banner.v1';
+  var ENTRY_VIEW_KEY = 'jinhyun.ledger.entryView.v1';
   var SYNC_LABEL = { local:'로컬 저장', syncing:'동기화 중…', synced:'동기화됨 ✓', pending:'오프라인 대기' };
   var syncBusy = false;
   var lastSyncEmail = '';
@@ -2969,7 +3102,156 @@ function createSyncEngine(options){
     return list;
   }
 
+  /* 한 건짜리 내역 행 — 내역 목록과 달력의 그날 내역이 함께 쓴다 */
+  function entryRowHtml(e){
+    var isTransfer = e.type === 'transfer';
+    var isIncome = e.type === 'income';
+    var instM = instEntryMonths(e);
+    var info = isTransfer ? { icon:'⇄' } : catInfo(meta(), e.category, e.type);
+    var acctId = entryAccountId(state.data, e);
+    var acct = acctId ? accountName(acctId) : '';
+    var debitCard = !isTransfer && !isIncome && !!e.method && isDebitCard(state.data, e.method);
+    var rowMeta;
+    var rowSub;
+    if (isTransfer){
+      rowSub = '<span class="badge transfer">이체</span><span>' + esc(transferLabel(e, state.data)) + '</span>';
+    } else {
+      rowMeta = [esc(e.category)];
+      if (!isIncome && e.method) rowMeta.push(esc(e.method));
+      if (acct) rowMeta.push(esc(acct));
+      rowSub = rowMeta.join('<span class="sep">·</span>');
+      if (instM) rowSub = '<span class="badge">할부 ' + instM + '개월 · 월 ' + wonUnit(instMonthlyPlan(e.amount, instM)) + '</span>' + rowSub;
+      if (debitCard) rowSub = '<span class="badge debit">체크</span>' + rowSub;
+    }
+    var rowTitle = e.memo || (isTransfer ? '계좌 이체' : e.category);
+    var amtCls = isTransfer ? 'transfer' : isIncome ? 'income' : instM ? 'transfer' : '';
+    var amtSign = isTransfer ? '' : isIncome ? '+' : '−';
+    return '<div class="row" data-action="edit-entry" data-id="' + esc(e.id) + '" role="button" tabindex="0">' +
+      '<div class="avatar">' + info.icon + '</div>' +
+      '<div class="row-main"><div class="row-t">' + esc(rowTitle) + '</div>' +
+        '<div class="row-s">' + rowSub + '</div></div>' +
+      '<div class="row-a num ' + amtCls + '">' + amtSign + won(e.amount) + '</div></div>';
+  }
+
+  /* ================= 달력(월간) ================= */
+  function calSubLabel(){
+    var t = today();
+    var thisMonth = ymKey(t.getFullYear(), t.getMonth() + 1);
+    return state.calMonth === thisMonth ? ('이번 달 · 오늘 ' + fmtDateShort(t)) : '탭해서 이번 달로';
+  }
+
+  function renderCalendar(){
+    var card = document.getElementById('calCard');
+    if (!card) return;
+    var g = calGrid(state.calMonth);
+    var entries = entriesInMonth(state.data, state.calMonth);
+    var totals = dayTotals(entries);
+    var mt = monthTotals(entries);
+    var todayKey = ymd(today());
+    if (state.calDay && String(state.calDay).slice(0, 7) !== state.calMonth) state.calDay = '';
+
+    var cells = '';
+    g.cells.forEach(function(c){
+      if (!c){ cells += '<div class="cal-cell is-empty" aria-hidden="true"></div>'; return; }
+      var t = totals[c.ymd] || null;
+      var cls = 'cal-cell';
+      if (c.dow === 0) cls += ' sun';
+      if (c.dow === 6) cls += ' sat';
+      if (c.ymd === todayKey) cls += ' today';
+      if (c.ymd === state.calDay) cls += ' sel';
+      var expTxt = t && t.expense ? '−' + calAmount(t.expense) : '';
+      var incTxt = t && t.income ? '+' + calAmount(t.income) : '';
+      var dots = '';
+      if (t && t.transferCount) dots += '<i class="cdot" title="이체"></i>';
+      if (t && t.instCount) dots += '<i class="cdot" title="할부 원금"></i>';
+      var aria = g.m + '월 ' + c.day + '일';
+      if (expTxt) aria += ' 지출 ' + expTxt;
+      if (incTxt) aria += ' 수입 ' + incTxt;
+      cells += '<button type="button" class="' + cls + '" data-action="cal-day" data-ymd="' + c.ymd + '" aria-label="' + esc(aria) + '"' +
+        (c.ymd === state.calDay ? ' aria-pressed="true"' : '') + '>' +
+        '<span class="cd">' + c.day + '</span>' +
+        (expTxt ? '<span class="ce">' + expTxt + '</span>' : '') +
+        (incTxt ? '<span class="ci">' + incTxt + '</span>' : '') +
+        '<span class="cdots">' + dots + '</span></button>';
+    });
+
+    var head = '<div class="cal-head">' +
+      '<button class="pnav" type="button" data-action="cal-prev" aria-label="이전 달">' + ICO.prev + '</button>' +
+      '<div class="cal-title"><b>' + g.label + '</b><span>' + esc(calSubLabel()) + '</span></div>' +
+      '<button class="cal-today" type="button" data-action="cal-today">오늘</button>' +
+      '<button class="pnav" type="button" data-action="cal-next" aria-label="다음 달">' + ICO.next + '</button>' +
+    '</div>';
+
+    var dow = '<div class="cal-dow">' + WEEKDAYS.map(function(w, i){
+      var wc = i === 0 ? 'sun' : i === 6 ? 'sat' : '';
+      return '<span' + (wc ? ' class="' + wc + '"' : '') + '>' + w + '</span>';
+    }).join('') + '</div>';
+
+    var sum = '<div class="cal-sum">' +
+      '<div class="cs"><span>지출</span><b class="neg num">' + (mt.expense ? '−' + wonUnit(mt.expense) : '0원') + '</b></div>' +
+      '<div class="cs"><span>수입</span><b class="pos num">' + (mt.income ? '+' + wonUnit(mt.income) : '0원') + '</b></div>' +
+      '<div class="cs"><span>차액</span><b class="num ' + (mt.net < 0 ? 'neg' : mt.net > 0 ? 'pos' : '') + '">' +
+        (mt.net > 0 ? '+' : mt.net < 0 ? '−' : '') + wonUnit(Math.abs(mt.net)) + '</b></div>' +
+    '</div>' +
+    '<div class="cal-note">이체·할부 원금은 지출 합계에서 빼요. 고정지출·구독·할부 회차는 ‘결산’ 탭 합계에 잡혀요.</div>';
+
+    var dayHtml;
+    if (!state.calDay){
+      dayHtml = '<div class="cal-day"><div class="cal-hint">날짜를 누르면 그날 내역이 여기 보여요</div></div>';
+    } else {
+      var dd = dateFromYmd(state.calDay);
+      var dayList = entries.filter(function(e){ return e.date === state.calDay; });
+      var dt = totals[state.calDay] || null;
+      var bits = [];
+      if (dt && dt.expense) bits.push('지출 ' + wonUnit(dt.expense));
+      if (dt && dt.income) bits.push('수입 ' + wonUnit(dt.income));
+      if (dt && dt.transferCount) bits.push('이체 ' + dt.transferCount + '건');
+      if (dt && dt.instCount) bits.push('할부 원금 ' + dt.instCount + '건');
+      var rows = dayList.map(entryRowHtml).join('');
+      dayHtml = '<div class="cal-day">' +
+        '<div class="cal-day-h"><span>' + (dd ? fmtDateShort(dd) : esc(state.calDay)) + ' 내역</span>' +
+          '<span class="nums">' + (bits.join(' · ') || (dayList.length ? dayList.length + '건' : '')) + '</span></div>' +
+        (rows ? '<div class="list">' + rows + '</div>'
+              : '<div class="cal-hint">이 날은 기록이 없어요</div>') +
+        '<button class="btn btn-soft btn-block" type="button" data-action="cal-add">＋ 이 날짜로 기록 추가</button>' +
+      '</div>';
+    }
+
+    card.innerHTML = head + dow + '<div class="cal-grid">' + cells + '</div>' + sum + dayHtml;
+  }
+
+  function renderEntryView(){
+    var isCal = state.entryView === 'calendar';
+    var seg = document.getElementById('entryViewSeg');
+    if (seg) $$('button', seg).forEach(function(b){
+      var v = b.getAttribute('data-entry-view');
+      b.classList.toggle('on', v === (isCal ? 'calendar' : 'list'));
+    });
+    var cal = document.getElementById('calCard');
+    var listCard = document.getElementById('listCard');
+    if (cal) cal.hidden = !isCal;
+    if (listCard) listCard.hidden = isCal;
+    if (isCal) renderCalendar();
+  }
+
+  function setEntryView(v){
+    var next = v === 'calendar' ? 'calendar' : 'list';
+    state.entryView = next;
+    if (next === 'calendar'){
+      state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
+      state.calDay = ymd(today());
+    }
+    try { storeSet(ENTRY_VIEW_KEY, next); } catch (e) {}
+    renderEntryView();
+    try { window.scrollTo({ top:0, behavior:'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+  }
+
   function renderEntries(){
+    renderEntriesList();
+    renderEntryView();
+  }
+
+  function renderEntriesList(){
     var c = computeCycle(state.cycle, state.data, today());
     document.getElementById('entriesPeriodHost').innerHTML = periodCard();
 
@@ -3021,33 +3303,7 @@ function createSyncEngine(options){
         html += '<div class="date-head"><span>' + fmtDateShort(d) + '</span><span class="dh-sum num">' + (daySum ? '−' + wonUnit(daySum) : '') + '</span></div>';
         lastDate = e.date;
       }
-      var isTransfer = e.type === 'transfer';
-      var isIncome = e.type === 'income';
-      var instM = instEntryMonths(e);
-      var info = isTransfer ? { icon:'⇄' } : catInfo(meta(), e.category, e.type);
-      var acctId = entryAccountId(state.data, e);
-      var acct = acctId ? accountName(acctId) : '';
-      var debitCard = !isTransfer && !isIncome && !!e.method && isDebitCard(state.data, e.method);
-      var rowMeta;
-      var rowSub;
-      if (isTransfer){
-        rowSub = '<span class="badge transfer">이체</span><span>' + esc(transferLabel(e, state.data)) + '</span>';
-      } else {
-        rowMeta = [esc(e.category)];
-        if (!isIncome && e.method) rowMeta.push(esc(e.method));
-        if (acct) rowMeta.push(esc(acct));
-        rowSub = rowMeta.join('<span class="sep">·</span>');
-        if (instM) rowSub = '<span class="badge">할부 ' + instM + '개월 · 월 ' + wonUnit(instMonthlyPlan(e.amount, instM)) + '</span>' + rowSub;
-        if (debitCard) rowSub = '<span class="badge debit">체크</span>' + rowSub;
-      }
-      var rowTitle = e.memo || (isTransfer ? '계좌 이체' : e.category);
-      var amtCls = isTransfer ? 'transfer' : isIncome ? 'income' : instM ? 'transfer' : '';
-      var amtSign = isTransfer ? '' : isIncome ? '+' : '−';
-      html += '<div class="row" data-action="edit-entry" data-id="' + esc(e.id) + '" role="button" tabindex="0">' +
-        '<div class="avatar">' + info.icon + '</div>' +
-        '<div class="row-main"><div class="row-t">' + esc(rowTitle) + '</div>' +
-          '<div class="row-s">' + rowSub + '</div></div>' +
-        '<div class="row-a num ' + amtCls + '">' + amtSign + won(e.amount) + '</div></div>';
+      html += entryRowHtml(e);
     });
     host.innerHTML = '<div class="list">' + html + '</div>';
   }
@@ -3915,6 +4171,26 @@ function createSyncEngine(options){
       case 'cycle-prev': goCycle(-1); break;
       case 'cycle-next': goCycle(1); break;
       case 'cycle-today': if (!isCurrentCycle()) goToday(); break;
+      case 'cal-prev': state.calMonth = shiftYm(state.calMonth, -1); state.calDay = ''; renderCalendar(); break;
+      case 'cal-next': state.calMonth = shiftYm(state.calMonth, 1); state.calDay = ''; renderCalendar(); break;
+      case 'cal-today':
+        state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
+        state.calDay = ymd(today());
+        renderCalendar();
+        break;
+      case 'cal-day': state.calDay = el.getAttribute('data-ymd') || ''; renderCalendar(); break;
+      case 'cal-add': {
+        if (!state.calDay) break;
+        if (state.editingEntry) resetEntryForm(true);
+        document.getElementById('entryDate').value = state.calDay;
+        var formEl = document.getElementById('entryForm');
+        if (formEl && formEl.scrollIntoView) formEl.scrollIntoView({ behavior:'smooth', block:'start' });
+        var amtEl = document.getElementById('entryAmount');
+        if (amtEl && amtEl.focus) { try { amtEl.focus(); } catch (e) {} }
+        var dd = dateFromYmd(state.calDay);
+        toast((dd ? fmtDateShort(dd) : state.calDay) + ' 날짜로 기록할게요');
+        break;
+      }
       case 'sumview': state.sumView = el.getAttribute('data-view-name'); state.openWeek = null; renderSummary(); break;
       case 'year-prev': state.year = (Math.round(Number(state.year) || 0) || today().getFullYear()) - 1; renderSummary(); break;
       case 'year-next': state.year = (Math.round(Number(state.year) || 0) || today().getFullYear()) + 1; renderSummary(); break;
@@ -4122,6 +4398,9 @@ function createSyncEngine(options){
       var tabBtn = ev.target.closest ? ev.target.closest('[data-tab]') : null;
       if (tabBtn) { setTab(tabBtn.getAttribute('data-tab')); return; }
 
+      var viewBtn = ev.target.closest ? ev.target.closest('[data-entry-view]') : null;
+      if (viewBtn) { setEntryView(viewBtn.getAttribute('data-entry-view')); return; }
+
       var typeBtn = ev.target.closest ? ev.target.closest('[data-entry-type]') : null;
       if (typeBtn) { state.entryType = typeBtn.getAttribute('data-entry-type'); renderEntryControls(); return; }
 
@@ -4257,6 +4536,12 @@ function createSyncEngine(options){
   function init(){
     var loaded = loadData();
     state.data = loaded || emptyData();
+    var savedView = storeGet(ENTRY_VIEW_KEY);
+    if (savedView === 'calendar'){
+      state.entryView = 'calendar';
+      state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
+      state.calDay = ymd(today());
+    }
     document.getElementById('entryDate').value = ymd(today());
     bind();
     renderAll();
