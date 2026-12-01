@@ -3666,5 +3666,13 @@ function createSyncEngine(options){
   else init();
 })();
 </script>
+<script>
+/* 설치형 앱(WebAPK) 등록 — 서비스 워커는 설치 요건을 채우고, 같은 출처는 network-first 로 처리한다 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+  });
+}
+</script>
 </body>
 </html>
