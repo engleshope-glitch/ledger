@@ -51,6 +51,9 @@ body{
 }
 body.no-scroll{overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
+svg{flex:none}
+/* 인라인 아이콘 안전장치: width/height가 없는 <svg>가 부모 크기만큼 커지는 것 방지 */
+button svg{width:18px;height:18px}
 button{cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p{margin:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -208,13 +211,15 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 .chip.on{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
 .fsel{height:33px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 8px;font-size:12px;font-weight:800;color:var(--muted);max-width:150px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;padding:0 16px;border-radius:13px;font-size:14.5px;font-weight:800;letter-spacing:-.01em;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:46px;padding:0 16px;border-radius:13px;font-size:14.5px;font-weight:800;letter-spacing:-.01em;border:1px solid var(--line);background:var(--card);color:var(--text);white-space:nowrap}
+.btn svg{width:18px;height:18px;flex:none}
 .btn:active{transform:scale(.985)}
 .btn-primary{background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;border-color:transparent;box-shadow:0 8px 20px rgba(79,70,229,.26)}
 .btn-soft{background:var(--accent-soft);color:var(--accent);border-color:transparent}
 .btn-danger{color:var(--neg);border-color:rgba(229,71,63,.35);background:transparent}
 .btn-block{width:100%}
 .btn-sm{height:37px;padding:0 13px;border-radius:11px;font-size:13px}
+.btn-sm svg{width:16px;height:16px}
 .btn-row{display:flex;gap:8px}
 .btn-row .btn{flex:1}
 .hint{font-size:11.5px;color:var(--muted);line-height:1.55;font-weight:600}
