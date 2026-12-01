@@ -3781,13 +3781,13 @@ function cardAlertBodyTemplate(token){
   function cardAlertCardHtml(){
     var head = '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">MacroDroid</span></div></div>';
     if (!syncLogged()){
-      return '<div class="card" style="padding:12px" id="cardAlertCard">' + head +
+      return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' + head +
         '<div class="hint">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다. 로그인한 계정에만 알림이 쌓이고, 이 앱이 열릴 때 지출 내역으로 자동 입력합니다.</div>' +
         '<div class="hint" style="margin-top:6px">카드사 앱 알림을 MacroDroid가 받아 클라우드로 보내는 방식이라 <b>휴대폰(안드로이드)</b>에서만 동작합니다.</div>' +
         '</div>';
     }
     var token = cardAlertTokenValue();
-    return '<div class="card" style="padding:12px" id="cardAlertCard">' + head +
+    return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' + head +
       '<div class="hint">카드사 앱 알림을 <b>MacroDroid</b>가 클라우드로 보내면, 이 앱을 열 때(또는 동기화할 때) <b>지출 내역에 자동으로</b> 적습니다. 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
       '<div class="field" style="margin-top:10px"><label>개인 토큰</label>' +
         (token
