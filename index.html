@@ -410,7 +410,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .asset-hero .ah-v{font-size:26px;font-weight:800;letter-spacing:-.035em;margin-top:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .asset-hero .ah-v small{font-size:12.5px;font-weight:700;color:var(--muted);margin-left:3px}
 .asset-hero .ah-sub{margin-top:5px;font-size:11.5px;color:var(--muted);font-weight:600}
-.asset-hero .ah-side{text-align:right;font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.6;flex:none}
+.asset-hero .ah-side{text-align:right;font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.6;flex:none;white-space:nowrap}
 .asset-hero .ah-rows{display:grid;gap:7px;margin-top:13px;padding-top:12px;border-top:1px solid var(--card-line)}
 .asset-hero .ah-rows > div{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600}
 .asset-hero .ah-rows span{color:var(--muted)}
@@ -3826,9 +3826,9 @@ function createSyncEngine(options){
           '<div class="acc-note">' + (f.acc.note ? esc(f.acc.note) : '초기 잔액 ' + wonUnit(f.acc.opening)) + '</div></div>' +
           '<div class="acc-bal num' + (f.balance < 0 ? ' neg' : '') + '">' + wonUnit(f.balance) + '</div></div>' +
         '<div class="acc-flow">' +
-          '<div><span>유입</span><b class="pos num">+' + won(f.inflow) + '</b></div>' +
-          '<div><span>지출</span><b class="neg num">−' + won(f.outflow) + '</b></div>' +
-          '<div><span>정기 예정</span><b class="num">−' + won(f.scheduled) + '</b></div>' +
+          '<div><span>유입</span><b class="pos num">' + (f.inflow ? '+' + won(f.inflow) : '0') + '</b></div>' +
+          '<div><span>지출</span><b class="neg num">' + (f.outflow ? '−' + won(f.outflow) : '0') + '</b></div>' +
+          '<div><span>정기 예정</span><b class="num">' + (f.scheduled ? '−' + won(f.scheduled) : '0') + '</b></div>' +
           '<div><span>예상 잔액</span><b class="num">' + won(expected) + '</b></div>' +
         '</div>' +
         paidBlock +
