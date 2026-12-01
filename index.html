@@ -5510,6 +5510,8 @@ function createSyncEngine(options){
         state.data.stocks.push(sp);
         toast('종목을 추가했어요');
       }
+      /* 종목코드가 있는 종목은 방금 적은 현재가보다 받아 둔 시세가 우선한다 */
+      applyQuotes(state.data, state.quotes);
     } else if (m.type === 'settings') {
       var scEl = g('setStartCycle');
       var scVal = scEl ? String(scEl.value || '') : '';
