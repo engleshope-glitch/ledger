@@ -93,6 +93,7 @@ h1,h2,h3,p{margin:0}
 .plabel{flex:1;text-align:center;min-width:0;padding:2px 0}
 .plabel b{display:block;font-size:14.5px;font-weight:800;letter-spacing:-.01em}
 .plabel span{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+.plabel .badge{display:inline-flex;font-size:9.5px;padding:2px 6px;margin-right:4px;vertical-align:1px}
 .plabel.is-btn span{color:var(--accent);font-weight:700}
 
 /* summary subnav */
@@ -201,6 +202,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 .seg button.on.expense{color:var(--neg)}
 .seg button.on.income{color:var(--pos)}
 .seg button.on.transfer{color:var(--accent)}
+.card-seg{margin-bottom:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--muted);font-weight:800;white-space:nowrap}
 .chip.on{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
@@ -540,7 +542,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.0';
+var APP_VERSION = '2.1';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -632,26 +634,70 @@ function fmtMd(d){ return pad2(d.getMonth()+1) + '.' + pad2(d.getDate()); }
 function fmtDot(ym){ var p = parseYm(ym); return p.y + '.' + pad2(p.m); }
 function fmtDateShort(d){ return fmtMd(d) + ' (' + WEEKDAYS[d.getDay()] + ')'; }
 
-/* ---------- 15th ~ 14th cycle ---------- */
+/* ---------- 급여일 결산 주기 (15일 · 주말이면 직전 금요일) ---------- */
+/* 매월 15일이 결산 시작일. 15일이 토요일이면 14일(금), 일요일이면 13일(금)부터 시작한다. */
+function getPaydayStart(year, month){
+  var d = new Date(year, month - 1, 15);
+  var w = d.getDay();
+  if (w === 6) return new Date(year, month - 1, 14); // 토요일 → 14일(금)
+  if (w === 0) return new Date(year, month - 1, 13); // 일요일 → 13일(금)
+  return d;
+}
+function cycleStartDate(key){
+  var p = parseYm(key);
+  return getPaydayStart(p.y, p.m);
+}
+function cycleEndDate(key){
+  var n = parseYm(shiftYm(key, 1));
+  var s = getPaydayStart(n.y, n.m);
+  return new Date(s.getFullYear(), s.getMonth(), s.getDate() - 1);
+}
+function cyclePayDate(key){ return cycleStartDate(shiftYm(key, 1)); }
 function cycleKeyForDate(d){
-  var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
-  var key = ymKey(y, m);
-  return day >= CYCLE_START_DAY ? key : shiftYm(key, -1);
+  var t = startOfDay(d);
+  var key = ymKey(t.getFullYear(), t.getMonth() + 1);
+  for (var i = 0; i < 3; i++){
+    if (t.getTime() < cycleStartDate(key).getTime()) { key = shiftYm(key, -1); continue; }
+    if (t.getTime() > cycleEndDate(key).getTime()) { key = shiftYm(key, 1); continue; }
+    break;
+  }
+  return key;
 }
 function cycleRange(key){
-  var p = parseYm(key);
-  var start = new Date(p.y, p.m - 1, CYCLE_START_DAY);
-  var end = new Date(p.y, p.m, 14);
+  var start = cycleStartDate(key);
+  var end = cycleEndDate(key);
+  var shifted = start.getDate() !== CYCLE_START_DAY;
   return {
-    key: key, start: start, end: end,
-    label: start.getFullYear() + '.' + pad2(start.getMonth()+1) + '.15 ~ ' +
-           end.getFullYear() + '.' + pad2(end.getMonth()+1) + '.14',
+    key: key, start: start, end: end, shifted: shifted,
+    label: start.getFullYear() + '.' + pad2(start.getMonth()+1) + '.' + pad2(start.getDate()) + ' ~ ' +
+           end.getFullYear() + '.' + pad2(end.getMonth()+1) + '.' + pad2(end.getDate()),
+    shortLabel: fmtMd(start) + ' ~ ' + fmtMd(end),
+    shiftNote: shifted ? ('15일이 주말이라 ' + fmtDateShort(start) + '부터 시작합니다') : '',
     title: start.getFullYear() + '년 ' + (start.getMonth()+1) + '월 결산'
   };
 }
 function inRange(d, range){
   var t = startOfDay(d).getTime();
   return t >= startOfDay(range.start).getTime() && t <= startOfDay(range.end).getTime();
+}
+/* 매월 day일 결제 항목이 이 결산에서 한 번만 잡히도록 기준 월을 정한다.
+   · 15일 이상 → 결산 시작 월
+   · 14일 이하 → 다음 월
+   결산 범위(예: 11.13~12.14)는 13·14일이 두 번 보이므로 이 기준을 써야 정확히 한 번씩 잡힌다. */
+function dueMonthInCycle(day, key){
+  var p = parseYm(key);
+  var dd = Math.min(31, Math.max(1, Math.round(Number(day) || 1)));
+  if (dd >= CYCLE_START_DAY) return { y: p.y, m: p.m, day: dd, ym: ymKey(p.y, p.m) };
+  var n = parseYm(shiftYm(key, 1));
+  return { y: n.y, m: n.m, day: dd, ym: ymKey(n.y, n.m) };
+}
+function dueDateInCycle(day, key){
+  var mo = dueMonthInCycle(day, key);
+  var r = cycleRange(key);
+  var d = makeDate(mo.y, mo.m, mo.day);
+  if (d.getTime() > r.end.getTime()) d = new Date(r.end.getTime());
+  if (d.getTime() < r.start.getTime()) d = new Date(r.start.getTime());
+  return d;
 }
 function chargeDatesInRange(day, start, end){
   var s = startOfDay(start), e = startOfDay(end);
@@ -675,18 +721,20 @@ function nextChargeDate(day, from){
 }
 
 /* ---------- installments ---------- */
-function instChargeDatesInRange(inst, start, end){
-  if (inst.active === false) return [];
-  var startKey = inst.startMonth;
-  var endKey = shiftYm(startKey, Math.max(1, inst.months) - 1);
-  return chargeDatesInRange(inst.day || CYCLE_START_DAY, start, end).filter(function(d){
-    var k = ymKey(d.getFullYear(), d.getMonth()+1);
-    return k >= startKey && k <= endKey;
-  });
+function instMonthWindow(inst){
+  var startKey = inst.startMonth || ymKey(new Date().getFullYear(), new Date().getMonth() + 1);
+  return { startKey: startKey, endKey: shiftYm(startKey, Math.max(1, Math.round(Number(inst.months) || 1)) - 1) };
+}
+/* 이 결산 주기에 이 할부 회차가 한 번 잡히는지 (있으면 결산 안 날짜) */
+function instCycleDate(inst, key){
+  if (inst.active === false) return null;
+  var mo = dueMonthInCycle(inst.day || CYCLE_START_DAY, key);
+  var win = instMonthWindow(inst);
+  if (mo.ym < win.startKey || mo.ym > win.endKey) return null;
+  return dueDateInCycle(inst.day || CYCLE_START_DAY, key);
 }
 function instMonthlyForCycle(inst, key){
-  var r = cycleRange(key);
-  return instChargeDatesInRange(inst, r.start, r.end).length * (Number(inst.monthly) || 0);
+  return instCycleDate(inst, key) ? (Number(inst.monthly) || 0) : 0;
 }
 function nextInstCharge(inst, from){
   if (inst.active === false) return null;
@@ -732,7 +780,8 @@ function defaultMeta(){
     incomeCategories: clone(DEFAULT_INCOME_CATS),
     methods: DEFAULT_METHODS.slice(),
     dateCategory: '데이트',
-    savingCategory: '저축/투자'
+    savingCategory: '저축/투자',
+    cardBilling: {}
   };
 }
 function catList(meta, type){ return type === 'income' ? meta.incomeCategories : meta.expenseCategories; }
@@ -850,10 +899,11 @@ function weeksOfCycle(key){
   }
   return out;
 }
-function weekStats(week, data){
+function weekStats(week, data, key){
   var s = startOfDay(week.start), e = startOfDay(week.end);
   var variable = 0, income = 0, fixed = 0, sub = 0, installment = 0;
   var lines = [];
+  function inWeek(d){ return d && d.getTime() >= s.getTime() && d.getTime() <= e.getTime(); }
   (data.entries || []).forEach(function(en){
     var d = dateFromYmd(en.date);
     if (!d || d.getTime() < s.getTime() || d.getTime() > e.getTime()) return;
@@ -865,26 +915,26 @@ function weekStats(week, data){
   });
   (data.fixed || []).forEach(function(f){
     if (f.active === false) return;
-    chargeDatesInRange(f.day || 1, s, e).forEach(function(d){
-      var amt = Number(f.amount) || 0;
-      fixed += amt;
-      lines.push({ kind:'fixed', name: f.name, amount: amt, date: d });
-    });
+    var d = dueDateInCycle(f.day || CYCLE_START_DAY, key);
+    if (!inWeek(d)) return;
+    var amt = Number(f.amount) || 0;
+    fixed += amt;
+    lines.push({ kind:'fixed', name: f.name, amount: amt, date: d });
   });
   (data.subs || []).forEach(function(sb){
     if (sb.active === false) return;
-    chargeDatesInRange(sb.day || 1, s, e).forEach(function(d){
-      var amt = Number(sb.amount) || 0;
-      sub += amt;
-      lines.push({ kind:'sub', name: sb.name, amount: amt, date: d });
-    });
+    var d = dueDateInCycle(sb.day || CYCLE_START_DAY, key);
+    if (!inWeek(d)) return;
+    var amt = Number(sb.amount) || 0;
+    sub += amt;
+    lines.push({ kind:'sub', name: sb.name, amount: amt, date: d });
   });
   (data.installments || []).forEach(function(i){
-    instChargeDatesInRange(i, s, e).forEach(function(d){
-      var amt = Number(i.monthly) || 0;
-      installment += amt;
-      lines.push({ kind:'installment', name: i.name, amount: amt, date: d });
-    });
+    var d = instCycleDate(i, key);
+    if (!inWeek(d)) return;
+    var amt = Number(i.monthly) || 0;
+    installment += amt;
+    lines.push({ kind:'installment', name: i.name, amount: amt, date: d });
   });
   lines.sort(function(a, b){ return a.date - b.date; });
   return {
@@ -896,7 +946,7 @@ function weekStats(week, data){
   };
 }
 function weeklyStats(key, data){
-  return weeksOfCycle(key).map(function(w){ return weekStats(w, data); });
+  return weeksOfCycle(key).map(function(w){ return weekStats(w, data, key); });
 }
 
 /* ---------- by payment method ---------- */
@@ -931,6 +981,120 @@ function methodBreakdown(data, key){
     o.installment += amt; o.total += amt;
   });
   return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a, b){ return b.total - a.total; });
+}
+
+/* ---------- 카드사 청구 기준 (이용기간) ---------- */
+/* 카드사 청구일은 주말과 상관없이 그대로 둔다. 여기서는 카드 이용기간(청구 기준)만 다룬다.
+   0 = 결산 주기 그대로, 1..31 = 매월 그 날부터 시작하는 이용기간(1이면 1일~말일). */
+function cardBillingDefault(method){
+  return /카드$/.test(String(method || '')) ? 1 : 0;
+}
+function cardBillingStart(data, method){
+  var cfg = (data && data.meta && data.meta.cardBilling) || {};
+  if (Object.prototype.hasOwnProperty.call(cfg, method)){
+    var v = Number(cfg[method]);
+    if (isFinite(v)) return Math.max(0, Math.min(31, Math.round(v)));
+  }
+  return cardBillingDefault(method);
+}
+function cardBillingLabel(startDay){
+  var sd = Math.max(0, Math.min(31, Math.round(Number(startDay) || 0)));
+  if (!sd) return '결산 주기 그대로';
+  if (sd === 1) return '1일 ~ 말일';
+  return sd + '일 ~ 익월 ' + (sd - 1) + '일';
+}
+function addDays(d, n){ return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+/* 결제일(payDate)에 청구되는 그 카드의 이용기간
+   1일부터 말일 같은 계산이 28·30·31일 달에서도 기간이 겹치거나 비지 않도록
+   "이번 기간 끝 = 다음 기간 시작 - 1일"로 맞춘다. */
+function cardBillingEnd(startDay, y, m){
+  var sd = Math.max(1, Math.min(31, Math.round(Number(startDay) || 1)));
+  if (sd === 1){
+    var py = y, pm = m - 1;
+    if (pm < 1){ pm = 12; py = y - 1; }
+    return new Date(py, pm - 1, daysInMonth(py, pm));
+  }
+  return new Date(y, m - 1, Math.min(sd - 1, daysInMonth(y, m)));
+}
+function cardBillingWindow(startDay, payDate){
+  var sd = Math.max(1, Math.min(31, Math.round(Number(startDay) || 1)));
+  var p = startOfDay(payDate);
+  var py = p.getFullYear(), pm = p.getMonth() + 1;
+  var end = cardBillingEnd(sd, py, pm);
+  var prevFirst = new Date(py, pm - 2, 1);
+  var prevEnd = cardBillingEnd(sd, prevFirst.getFullYear(), prevFirst.getMonth() + 1);
+  var start = addDays(prevEnd, 1);
+  return {
+    start: start, end: end, startDay: sd,
+    label: fmtMd(start) + ' ~ ' + fmtMd(end),
+    fullLabel: start.getFullYear() + '.' + fmtMd(start) + ' ~ ' + end.getFullYear() + '.' + fmtMd(end)
+  };
+}
+/* 임의의 기간 안에서 그 결제수단으로 잡히는 금액 (변동 + 고정 + 구독 + 할부) */
+function cardAmountsInRange(data, method, range){
+  var res = { variable:0, fixed:0, sub:0, installment:0, total:0, count:0 };
+  (data.entries || []).forEach(function(e){
+    if (e.type !== 'expense' || (e.method || '기타') !== method) return;
+    var d = dateFromYmd(e.date);
+    if (!d || !inRange(d, range)) return;
+    res.variable += Number(e.amount) || 0; res.count++;
+  });
+  (data.fixed || []).forEach(function(f){
+    if (f.active === false || (f.method || '기타') !== method) return;
+    var dates = chargeDatesInRange(f.day || CYCLE_START_DAY, range.start, range.end);
+    if (!dates.length) return;
+    res.fixed += dates.length * (Number(f.amount) || 0); res.count += dates.length;
+  });
+  (data.subs || []).forEach(function(s){
+    if (s.active === false || (s.method || '기타') !== method) return;
+    var dates = chargeDatesInRange(s.day || CYCLE_START_DAY, range.start, range.end);
+    if (!dates.length) return;
+    res.sub += dates.length * (Number(s.amount) || 0); res.count += dates.length;
+  });
+  (data.installments || []).forEach(function(i){
+    if (i.active === false || (i.method || '기타') !== method) return;
+    var win = instMonthWindow(i);
+    chargeDatesInRange(i.day || CYCLE_START_DAY, range.start, range.end).forEach(function(d){
+      var k = ymKey(d.getFullYear(), d.getMonth() + 1);
+      if (k < win.startKey || k > win.endKey) return;
+      res.installment += Number(i.monthly) || 0; res.count++;
+    });
+  });
+  res.total = res.variable + res.fixed + res.sub + res.installment;
+  return res;
+}
+/* 이 결산의 급여일(결제일)에 카드사가 청구할 금액 — 카드마다 자기 이용기간으로 계산 */
+function cardBillingReport(data, key){
+  var payDate = cyclePayDate(key);
+  var cycleR = cycleRange(key);
+  var methods = methodList(data).slice();
+  function addMethod(m){ if (m && methods.indexOf(m) < 0) methods.push(String(m)); }
+  (data.entries || []).forEach(function(e){ if (e.type === 'expense') addMethod(e.method || '기타'); });
+  (data.fixed || []).forEach(function(f){ if (f.active !== false) addMethod(f.method || '기타'); });
+  (data.subs || []).forEach(function(s){ if (s.active !== false) addMethod(s.method || '기타'); });
+  (data.installments || []).forEach(function(i){ if (i.active !== false) addMethod(i.method || '기타'); });
+
+  var rows = methods.map(function(m){
+    var sd = cardBillingStart(data, m);
+    var win = sd ? cardBillingWindow(sd, payDate) : cycleR;
+    var amt = cardAmountsInRange(data, m, win);
+    return {
+      method: m, startDay: sd, payDate: payDate, window: win, amounts: amt,
+      billingLabel: cardBillingLabel(sd),
+      windowLabel: sd ? (fmtMd(win.start) + ' ~ ' + fmtMd(win.end)) : '결산 주기 ' + cycleR.shortLabel,
+      variable: amt.variable, fixed: amt.fixed, sub: amt.sub,
+      installment: amt.installment, total: amt.total, count: amt.count
+    };
+  }).filter(function(x){ return x.total > 0; });
+  var byTotal = function(a, b){ return b.total - a.total; };
+  var cards = rows.filter(function(x){ return x.startDay > 0; }).sort(byTotal);
+  var others = rows.filter(function(x){ return x.startDay === 0; }).sort(byTotal);
+  var sum = function(list){ return list.reduce(function(s, x){ return s + x.total; }, 0); };
+  rows.sort(byTotal);
+  return {
+    rows: rows, cards: cards, others: others, payDate: payDate, cycleKey: key,
+    total: sum(cards), otherTotal: sum(others), allTotal: sum(rows)
+  };
 }
 
 /* ---------- accounts ---------- */
@@ -1057,6 +1221,13 @@ function normalizeData(raw){
     }
     d.meta.dateCategory = m.dateCategory === null ? null : (m.dateCategory || '데이트');
     d.meta.savingCategory = m.savingCategory === null ? null : (m.savingCategory || '저축/투자');
+    if (m.cardBilling && typeof m.cardBilling === 'object'){
+      d.meta.cardBilling = {};
+      Object.keys(m.cardBilling).forEach(function(k){
+        var v = Number(m.cardBilling[k]);
+        if (isFinite(v)) d.meta.cardBilling[String(k)] = Math.max(0, Math.min(31, Math.round(v)));
+      });
+    }
   }
   if (Array.isArray(raw.accounts)){
     d.accounts = raw.accounts.filter(function(a){ return a && a.name; }).map(function(a){
@@ -1572,6 +1743,7 @@ function createSyncEngine(options){
     cycle: cycleKeyForDate(new Date()),
     tab: 'summary',
     sumView: 'summary',
+    cardMode: 'cycle',
     entryType: 'expense',
     entryCategory: '식비/카페',
     entryFilter: { mode:'all', method:'' },
@@ -1840,8 +2012,9 @@ function createSyncEngine(options){
     var sub = isCur ? ('이번 결산 · ' + computeCycle(state.cycle, state.data, today()).daysLeft + '일 남음') : '오늘 결산으로 돌아가기';
     return '<div class="period">' +
       '<button class="pnav" data-action="cycle-prev" aria-label="이전 결산 기간">' + ICO.prev + '</button>' +
-      '<button class="plabel' + (isCur ? '' : ' is-btn') + '" data-action="cycle-today" aria-label="이번 결산으로">' +
-        '<b>' + r.label + '</b><span>' + sub + '</span>' +
+      '<button class="plabel' + (isCur ? '' : ' is-btn') + '" data-action="cycle-today" aria-label="이번 결산으로"' +
+        (r.shifted ? ' title="' + esc(r.shiftNote) + '"' : '') + '>' +
+        '<b>' + r.label + '</b><span>' + (r.shifted ? '<span class="badge grey">주말 보정</span>' : '') + sub + '</span>' +
       '</button>' +
       '<button class="pnav" data-action="cycle-next" aria-label="다음 결산 기간">' + ICO.next + '</button>' +
     '</div>';
@@ -1935,7 +2108,7 @@ function createSyncEngine(options){
         ' <span class="cnt">' + p.cnt + '</span></span><span class="v num">' + wonUnit(p.amount) + '</span></div>';
     }).join('');
     return '<div class="card">' +
-      '<div class="card-h"><h2>지출 구성</h2><span class="sub">15일 ~ 14일</span></div>' +
+      '<div class="card-h"><h2>지출 구성</h2><span class="sub">' + c.range.shortLabel + '</span></div>' +
       '<div class="comp">' + segs + '</div><div class="legend">' + legend + '</div>' + rows +
       '<div class="kv total"><span class="k">총 지출</span><span class="v num">' + wonUnit(total) + '</span></div>' +
     '</div>';
@@ -2019,7 +2192,7 @@ function createSyncEngine(options){
 
   function welcomeHtml(){
     return '<div class="welcome"><div class="w-t">가계부에 오신 걸 환영해요 👋</div>' +
-      '<div class="w-s">15일~14일 한 달 결산으로 수입·지출·고정지출·구독·할부를 한 번에 보고,<br>' +
+      '<div class="w-s">15일 기준 한 달 결산으로 수입·지출·고정지출·구독·할부를 한 번에 보고,<br>' +
       '주별·카드별·계좌별로 나눠서 확인할 수 있어요.</div>' +
       '<div class="btn-row"><button class="btn btn-primary" data-action="load-sample">샘플로 둘러보기</button>' +
       '<button class="btn" data-action="start-empty">빈 장부로 시작</button></div></div>';
@@ -2080,7 +2253,7 @@ function createSyncEngine(options){
       '</div>';
     }).join('');
 
-    return head + '<div class="card"><div class="card-h"><h2>주별 결산</h2><span class="sub">15일부터 7일씩</span></div>' +
+    return head + '<div class="card"><div class="card-h"><h2>주별 결산</h2><span class="sub">결산 시작일부터 7일씩</span></div>' +
       '<div class="hint" style="margin-bottom:10px">주차를 누르면 그 주의 내역과 정기 결제를 볼 수 있어요.</div>' + cards + '</div>';
   }
 
@@ -2098,10 +2271,60 @@ function createSyncEngine(options){
   }
 
   /* ================= card view ================= */
+  function cardModeSeg(){
+    var mode = state.cardMode === 'billing' ? 'billing' : 'cycle';
+    return '<div class="seg card-seg">' +
+      '<button data-action="card-mode" data-mode="cycle" class="' + (mode === 'cycle' ? 'on' : '') + '">월급 주기 사용분</button>' +
+      '<button data-action="card-mode" data-mode="billing" class="' + (mode === 'billing' ? 'on' : '') + '">카드사 청구 예정액</button>' +
+    '</div>';
+  }
+
   function cardView(c){
+    return cardModeSeg() + (state.cardMode === 'billing' ? cardBillingView(c) : cardCycleView(c));
+  }
+
+  function cardBillingView(c){
+    var rep = cardBillingReport(state.data, c.key);
+    var cards = rep.cards, grand = rep.total;
+    var payLine = fmtDateShort(rep.payDate) + ' 결제';
+    var head = '<div class="card"><div class="card-h"><h2>카드사 청구 예정액</h2><span class="sub">' + wonUnit(grand) + ' · ' + payLine + '</span></div>' +
+      '<div class="hint" style="margin-bottom:4px">' + payLine + '에 카드사가 청구할 금액입니다. 카드사 이용기간(청구 기준)으로 계산하고, 카드 청구일은 주말과 상관없이 그대로 둡니다.</div>';
+    var otherNote = rep.others.length
+      ? '<div class="hint" style="margin-top:10px">카드 외 결제(현금·계좌이체 등)는 급여일 결산 기준 ' + wonUnit(rep.otherTotal) + '입니다.' +
+        rep.others.map(function(o){ return '<br>· ' + esc(o.method) + ' ' + wonUnit(o.total); }).join('') + '</div>'
+      : '';
+    if (!cards.length){
+      return head + '<div class="empty"><div class="e-ico">💳</div><div class="e-t">카드 청구 예정액이 없어요</div>' +
+        '<div class="e-s">카드로 쓴 내역이나 카드로 결제하는 고정·구독·할부가 있으면 여기에 나옵니다.</div></div>' +
+        otherNote +
+        '<button class="btn btn-soft btn-block" data-action="card-billing" style="margin-top:12px">카드 이용기간 설정</button></div>';
+    }
+    var cardsHtml = cards.map(function(r){
+      var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
+      var segs = ['variable','fixed','sub','installment'].map(function(k){
+        var w = r.total > 0 ? r[k] / r.total * 100 : 0;
+        return w > 0 ? '<i style="width:' + w + '%;background:' + COMP_COLORS[k] + '"></i>' : '';
+      }).join('');
+      var legend = ['variable','fixed','sub','installment'].filter(function(k){ return r[k] > 0; }).map(function(k){
+        return '<span><i class="dot" style="background:' + COMP_COLORS[k] + '"></i>' + COMP_LABELS[k] + ' ' + won(r[k]) + '</span>';
+      }).join('');
+      return '<div class="mcard">' +
+        '<div class="mcard-top" data-action="filter-method" data-method="' + esc(r.method) + '">' +
+          '<span class="mcard-name">' + esc(r.method) + '</span><span class="mcard-total num">' + wonUnit(r.total) + '</span></div>' +
+        '<div class="mcard-bar">' + (segs || '<i style="width:100%;background:var(--card-2)"></i>') + '</div>' +
+        '<div class="mlegend">' + legend + '<span style="margin-left:auto">' + share + '%</span></div>' +
+        '<button class="btn btn-sm btn-soft" data-action="card-billing-one" data-method="' + esc(r.method) + '" style="margin-top:9px;width:100%">' +
+          '이용기간 ' + esc(r.windowLabel) + ' · ' + esc(r.billingLabel) + '</button>' +
+      '</div>';
+    }).join('');
+    return head + cardsHtml + otherNote +
+      '<button class="btn btn-soft btn-block" data-action="card-billing" style="margin-top:12px">카드 이용기간 설정</button>' +
+      '<div class="hint" style="margin-top:8px">카드 이름을 누르면 그 카드 내역만 모아 봅니다. 이용기간을 누르면 청구 기준일을 바꿀 수 있습니다.</div></div>';
+  }
+
+  function cardCycleView(c){
     var rows = methodBreakdown(state.data, c.key);
     var grand = rows.reduce(function(s, r){ return s + r.total; }, 0);
-    var max = rows.length ? rows[0].total : 1;
     if (!rows.length) {
       return '<div class="card"><div class="card-h"><h2>카드별 결산</h2></div>' +
         '<div class="empty"><div class="e-ico">💳</div><div class="e-t">이 결산 기간 지출이 없어요</div>' +
@@ -2124,7 +2347,7 @@ function createSyncEngine(options){
     }).join('');
 
     return '<div class="card"><div class="card-h"><h2>카드별 결산</h2><span class="sub">합계 ' + wonUnit(grand) + '</span></div>' +
-      '<div class="hint">이번 결산 기간에 그 카드·수단으로 잡힌 금액(변동+고정+구독+할부)입니다. 누르면 해당 내역만 모아 봅니다.</div>' + cards + '</div>';
+      '<div class="hint">급여일 결산(' + c.range.label + ') 안에서 그 카드·수단으로 잡힌 금액(변동+고정+구독+할부)입니다. 누르면 해당 내역만 모아 봅니다.</div>' + cards + '</div>';
   }
 
   /* ================= account view ================= */
@@ -2417,7 +2640,7 @@ function createSyncEngine(options){
       (items.length ? '<div class="list">' + rows + '</div>' :
         '<div class="empty"><div class="e-ico">🧾</div><div class="e-t">등록된 고정지출이 없어요</div><div class="e-s">보험료·통신비·생활비 송금처럼 매달 나가는 돈을 등록하면 결산에 자동으로 더해집니다.</div></div>') +
       '<button class="btn btn-soft btn-block" data-action="add-fixed" style="margin-top:12px">' + ICO.plus + ' 고정지출 추가</button></div>' +
-      '<div class="card"><div class="hint">· 결산은 매월 15일부터 다음 달 14일까지입니다. 결제일이 15일 이후면 이번 결산, 14일 이전이면 다음 결산 기간에 잡힙니다.<br>· 29~31일로 지정하면 그 달 마지막 날에 결제되는 것으로 계산합니다.</div></div></div>';
+      '<div class="card"><div class="hint">· 결산은 매월 15일부터 다음 달 14일까지입니다. 15일이 토요일이면 14일(금), 일요일이면 13일(금)부터 시작합니다.<br>· 결제일이 15일 이상이면 이번 결산, 14일 이하면 다음 결산 기간에 한 번씩 잡힙니다.<br>· 29~31일로 지정하면 그 달 마지막 날에 결제되는 것으로 계산합니다.</div></div></div>';
   }
 
   /* ================= subs ================= */
@@ -2663,6 +2886,24 @@ function createSyncEngine(options){
       '<div class="sheet-divider"></div><button type="submit" class="btn btn-primary btn-block">잔액 맞추기</button></form>';
   }
 
+  function cardBillingForm(only){
+    var methods = only ? [only] : methodList(state.data);
+    function row(m, idx){
+      var sd = cardBillingStart(state.data, m);
+      var opts = '<option value="0"' + (sd === 0 ? ' selected' : '') + '>결산 주기 그대로 (급여일 기준)</option>';
+      for (var d = 1; d <= 31; d++){
+        opts += '<option value="' + d + '"' + (sd === d ? ' selected' : '') + '>' + cardBillingLabel(d) + '</option>';
+      }
+      return '<div class="field"><label>' + esc(m) + '</label>' +
+        '<select class="input cb-day" id="cbDay' + idx + '">' + opts + '</select></div>';
+    }
+    return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
+      '<div class="hint" style="margin-bottom:4px">카드사 이용기간(청구 기준)을 고르면 <b>카드사 청구 예정액</b>이 그 기간 사용분으로 계산됩니다.<br>' +
+      '카드 청구일은 주말과 상관없이 그대로 두고, 급여일 결산만 15일이 주말이면 직전 금요일부터 시작합니다.</div>' +
+      methods.map(row).join('') +
+      '<div class="sheet-divider"></div><button type="submit" class="btn btn-primary btn-block">저장</button></form>';
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
@@ -2676,7 +2917,7 @@ function createSyncEngine(options){
       '</div><div class="sheet-divider"></div>' +
       '<div class="sheet-meta">저장 위치: <b>' + storageWhere + '</b>' + (state.storageOk ? '' : ' · <b style="color:var(--neg)">저장 불가 상태</b>') + '<br>' +
         '기록 <b>' + state.data.entries.length + '건</b> · 고정지출 <b>' + state.data.fixed.length + '개</b> · 구독 <b>' + state.data.subs.length + '개</b> · 할부 <b>' + state.data.installments.length + '건</b><br>' +
-        '계좌 <b>' + state.data.accounts.length + '개</b> · 결산 주기 매월 15일 ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
+        '계좌 <b>' + state.data.accounts.length + '개</b> · 결산 주기 매월 15일(주말이면 직전 금요일) ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
       '<div class="hint">' +
         (loggedIn
           ? '기록은 로그인한 계정의 클라우드(Supabase)에만 저장되고, 그 계정으로 로그인한 기기에서만 읽을 수 있습니다(행 수준 보안). 그래도 중요한 기록은 가끔 JSON으로 내보내 두세요.'
@@ -2721,6 +2962,8 @@ function createSyncEngine(options){
             '<button class="icon-btn xs" data-action="item-cancel" aria-label="취소">✕</button></div>';
         }
         return '<div class="irow"><span class="i-ico">💳</span><span class="i-name">' + esc(m) + '</span>' +
+          '<span class="i-sub">' + esc(cardBillingLabel(cardBillingStart(state.data, m))) + '</span>' +
+          '<button class="icon-btn xs" data-action="card-billing-one" data-method="' + esc(m) + '" aria-label="청구 기준일">📅</button>' +
           '<button class="icon-btn xs" data-action="item-edit" data-kind="method" data-key="' + esc(m) + '" aria-label="수정">' + ICO.edit + '</button>' +
           '<button class="icon-btn xs" data-action="item-del" data-kind="method" data-key="' + esc(m) + '" aria-label="삭제">' + ICO.trash + '</button></div>';
       }).join('');
@@ -2744,7 +2987,7 @@ function createSyncEngine(options){
     }
 
     return modalShell('항목 설정', '<div class="itabs">' + tabsHtml + '</div>' + body +
-      '<div class="hint" style="margin-top:12px">여기서 바꾼 분류·카드·계좌는 입력 화면과 결산·카드별·계좌별 화면에 바로 반영됩니다.</div>');
+      '<div class="hint" style="margin-top:12px">여기서 바꾼 분류·카드·계좌는 입력 화면과 결산·카드별·계좌별 화면에 바로 반영됩니다. 카드의 📅 버튼으로 청구 기준일(이용기간)도 바꿀 수 있어요.</div>');
   }
 
   function renderModal(){
@@ -2777,6 +3020,8 @@ function createSyncEngine(options){
       html = modalShell('설정 · 백업', settingsHtml());
     } else if (m.type === 'items') {
       html = itemsModal();
+    } else if (m.type === 'cardBilling') {
+      html = modalShell(m.method ? ('카드 이용기간 · ' + m.method) : '카드 이용기간 (청구 기준)', cardBillingForm(m.method));
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -2913,6 +3158,20 @@ function createSyncEngine(options){
         state.data.adjusts.push({ id: uid(), accountId: acc2.id, date: ymd(today()), delta: delta, memo: g('adjNote').value.trim() || '잔액 수정' });
       }
       toast(delta === 0 ? '이미 잔액이 맞아요' : '잔액을 ' + wonUnit(target) + '으로 맞췄어요');
+    } else if (m.type === 'cardBilling') {
+      var cfg = state.data.meta.cardBilling || (state.data.meta.cardBilling = {});
+      var cbMethods = m.method ? [m.method] : methodList(state.data);
+      cbMethods.forEach(function(mm, idx){
+        var sel = document.getElementById('cbDay' + idx);
+        if (!sel) return;
+        cfg[mm] = Math.max(0, Math.min(31, Math.round(Number(sel.value) || 0)));
+      });
+      var back = m.returnTo;
+      persist();
+      if (back === 'items') { openModal('items', null, { itemsTab:'method' }); renderAll(); }
+      else { closeModal(); renderAll(); }
+      toast('카드 이용기간을 저장했어요');
+      return;
     }
     persist();
     closeModal();
@@ -2932,6 +3191,11 @@ function createSyncEngine(options){
     state.data.fixed.forEach(function(f){ if (f.method === oldM) f.method = newM; });
     state.data.subs.forEach(function(s){ if (s.method === oldM) s.method = newM; });
     state.data.installments.forEach(function(i){ if (i.method === oldM) i.method = newM; });
+    var cfg = state.data.meta.cardBilling;
+    if (cfg && Object.prototype.hasOwnProperty.call(cfg, oldM)){
+      cfg[newM] = cfg[oldM];
+      delete cfg[oldM];
+    }
   }
   function countCatUse(key){
     var n = 0;
@@ -3031,6 +3295,7 @@ function createSyncEngine(options){
       }
       replaceMethodRefs(key, fb);
       meta().methods = meta().methods.filter(function(m){ return m !== key; });
+      if (meta().cardBilling && Object.prototype.hasOwnProperty.call(meta().cardBilling, key)) delete meta().cardBilling[key];
       if (state.entryFilter.method === key) state.entryFilter = { mode:'all', method:'' };
     } else if (kind === 'account') {
       var acc = accountById(state.data, key);
@@ -3087,6 +3352,18 @@ function createSyncEngine(options){
       case 'cycle-next': goCycle(1); break;
       case 'cycle-today': if (!isCurrentCycle()) goToday(); break;
       case 'sumview': state.sumView = el.getAttribute('data-view-name'); state.openWeek = null; renderSummary(); break;
+      case 'card-mode': state.cardMode = el.getAttribute('data-mode') === 'billing' ? 'billing' : 'cycle'; renderSummary(); break;
+      case 'card-billing': {
+        var exAll = state.modal && state.modal.type === 'items' ? { returnTo:'items' } : null;
+        openModal('cardBilling', null, exAll);
+        break;
+      }
+      case 'card-billing-one': {
+        var exOne = { method: el.getAttribute('data-method') };
+        if (state.modal && state.modal.type === 'items') exOne.returnTo = 'items';
+        openModal('cardBilling', null, exOne);
+        break;
+      }
       case 'week-toggle': {
         var i = Number(el.getAttribute('data-week'));
         state.openWeek = state.openWeek === i ? null : i;
