@@ -1623,6 +1623,7 @@ function createSyncEngine(options){
   var SYNC_BANNER_KEY = 'jinhyun.ledger.sync.banner.v1';
   var SYNC_LABEL = { local:'로컬 저장', syncing:'동기화 중…', synced:'동기화됨 ✓', pending:'오프라인 대기' };
   var syncBusy = false;
+  var lastSyncEmail = '';
 
   var Sync = createSyncEngine({
     getData: function(){ return state.data; },
@@ -1696,7 +1697,7 @@ function createSyncEngine(options){
         '<span class="sync-pill ' + syncPillClass() + '" style="pointer-events:none"><span class="sp-dot"></span><span class="sp-t">' + esc(syncLabel()) + '</span></span></div>' +
       '<div id="syncForm"' + (logged ? ' hidden' : '') + '>' +
         '<div class="field"><label for="syncEmail">이메일</label>' +
-          '<input class="input" id="syncEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></div>' +
+          '<input class="input" id="syncEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com" value="' + esc(lastSyncEmail) + '"></div>' +
         '<div class="field" style="margin-top:9px"><label for="syncPassword">비밀번호</label>' +
           '<input class="input" id="syncPassword" type="password" autocomplete="current-password" placeholder="6자 이상"></div>' +
         '<div class="btn-row" style="margin-top:11px">' +
@@ -1757,6 +1758,7 @@ function createSyncEngine(options){
     if (!v.email) { toast('이메일을 입력해 주세요'); return; }
     if (!v.password) { toast('비밀번호를 입력해 주세요'); return; }
     if (v.password.length < 6) { toast('비밀번호는 6자 이상으로 정해 주세요'); return; }
+    lastSyncEmail = v.email;
     syncBusy = true;
     toast(kind === 'login' ? '로그인하는 중…' : '가입하는 중…');
     var run = kind === 'login' ? Sync.signIn : Sync.signUp;
