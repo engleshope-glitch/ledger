@@ -1634,7 +1634,6 @@ function createSyncEngine(options){
       state.cycle = cycleKeyForDate(today());
       persist();
       renderAll();
-      toast('다른 기기 기록을 가져왔어요');
     }
   });
 
@@ -1800,9 +1799,10 @@ function createSyncEngine(options){
       syncBusy = false;
       if (err){
         syncRefreshSheet();
-        toast(err.code === 'busy' ? '지금 동기화 중이에요'
-          : (err.offline ? '오프라인 상태예요 · 연결되면 자동으로 다시 시도합니다'
-                         : '동기화하지 못했어요 · 잠시 뒤 다시 시도해 주세요'));
+        if (err.code === 'busy') toast('지금 동기화 중이에요');
+        else if (err.offline) toast('오프라인 상태예요 · 연결되면 자동으로 다시 시도합니다');
+        else if (err.status === 401 || err.status === 403) toast('동기화 권한이 없어요 · 로그아웃 후 다시 로그인해 보세요');
+        else toast('동기화하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
         return;
       }
       syncRefreshSheet();
