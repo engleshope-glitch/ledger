@@ -5064,6 +5064,7 @@ function createSyncEngine(options){
         if (stx) Object.keys(sp).forEach(function(k){ stx[k] = sp[k]; });
         toast('종목을 수정했어요');
       } else {
+        if (!Array.isArray(state.data.stocks)) state.data.stocks = [];
         state.data.stocks.push(sp);
         toast('종목을 추가했어요');
       }
