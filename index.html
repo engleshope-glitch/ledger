@@ -204,6 +204,9 @@ h1,h2,h3,p{margin:0}
 .cal-cell.sel .cd{color:var(--accent)}
 .cdots{display:flex;gap:2px;min-height:3px;line-height:0}
 .cdots .cdot{width:3px;height:3px;border-radius:50%;background:var(--muted);display:inline-block}
+.cdots .cdot.fx{background:#f59e0b}
+.cdots .cdot.sb{background:#818cf8}
+.cdots .cdot.in{background:#14b8a6}
 .cal-sum{display:flex;gap:6px;margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}
 .cal-sum .cs{flex:1;min-width:0;text-align:center}
 .cal-sum .cs span{display:block;font-size:10.5px;color:var(--muted);font-weight:800}
@@ -211,6 +214,7 @@ h1,h2,h3,p{margin:0}
 .cal-sum .cs b.neg{color:var(--neg)}
 .cal-sum .cs b.pos{color:var(--pos)}
 .cal-note{font-size:10.5px;color:var(--muted);font-weight:600;margin-top:7px;line-height:1.5}
+.cal-exsum{font-size:10.5px;color:var(--muted);font-weight:700;margin-top:6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal-day{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
 .cal-day-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:2px}
 .cal-day-h .nums{font-size:11px;font-weight:700;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -224,6 +228,9 @@ h1,h2,h3,p{margin:0}
 }
 @media (prefers-color-scheme: dark){
   .cal-dow .sat,.cal-cell.sat .cd{color:#60a5fa}
+  .badge.fixed{background:rgba(245,158,11,.2);color:#fbbf24}
+  .badge.sub{background:rgba(129,140,248,.2);color:#a5b4fc}
+  .badge.inst{background:rgba(45,212,191,.2);color:#5eead4}
 }
 
 /* badges & switch */
@@ -233,6 +240,9 @@ h1,h2,h3,p{margin:0}
 .badge.grey{background:var(--card-2);color:var(--muted)}
 .badge.transfer{background:var(--card-2);color:var(--muted);border:1px solid var(--line)}
 .badge.debit{background:rgba(14,165,233,.14);color:#0284c7;border:1px solid rgba(14,165,233,.25)}
+.badge.fixed{background:rgba(245,158,11,.15);color:#b45309}
+.badge.sub{background:rgba(99,102,241,.14);color:#4f46e5}
+.badge.inst{background:rgba(20,184,166,.14);color:#0f766e}
 .switch{width:44px;height:26px;border-radius:999px;background:var(--switch-off);position:relative;flex:none;transition:background .18s}
 .switch::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .switch.on{background:var(--accent)}
@@ -641,7 +651,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.5';
+var APP_VERSION = '2.6';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1117,6 +1127,69 @@ function monthTotals(entries){
   });
   out.net = out.income - out.expense;
   return out;
+}
+/* ---------- 달력에 함께 표시하는 고정지출·구독·할부 월 회차 ----------
+   달력은 실제 달(1일~말일) 기준이라, 그 달의 결제일에 한 번씩 잡는다.
+   31일 결제는 2월·4월처럼 짧은 달에서 그 달 말일로 보정한다.
+   할부는 결산과 같은 회차 계산(instAmountForKey)을 쓰고, 원거래 원금은 여전히 빼 둔다. */
+function calExtrasForMonth(data, ym){
+  var p = parseYm(ym);
+  var key = ymKey(p.y, p.m);
+  var last = daysInMonth(p.y, p.m);
+  var out = [];
+  function push(kind, item, amount, extra){
+    var amt = Math.round(Number(amount) || 0);
+    if (amt <= 0) return;
+    var dd = Math.min(last, Math.max(1, Math.round(Number(item.day) || CYCLE_START_DAY)));
+    var line = {
+      kind: kind, id: String(item.id || ''), name: String(item.name || ''),
+      category: item.category || '', method: item.method || '',
+      day: dd, date: key + '-' + pad2(dd), amount: amt
+    };
+    if (extra) Object.keys(extra).forEach(function(k){ line[k] = extra[k]; });
+    out.push(line);
+  }
+  ((data && data.fixed) || []).forEach(function(f){
+    if (!f || f.active === false) return;
+    push('fixed', f, f.amount);
+  });
+  ((data && data.subs) || []).forEach(function(s){
+    if (!s || s.active === false) return;
+    push('sub', s, s.amount);
+  });
+  ((data && data.installments) || []).forEach(function(i){
+    if (!i || i.active === false) return;
+    var win = instMonthWindow(i);
+    if (key < win.startKey || key > win.endKey) return;
+    var total = Math.max(1, Math.round(Number(i.months) || 1));
+    var sp = parseYm(i.startMonth);
+    var nth = (p.y * 12 + p.m) - (sp.y * 12 + sp.m) + 1;
+    push('installment', i, instAmountForKey(i, key), {
+      nth: Math.min(total, Math.max(1, nth)), total: total
+    });
+  });
+  return out;
+}
+/* 날짜(YYYY-MM-DD)별로 묶은 고정·구독·할부 회차 */
+function calExtraByDay(data, ym){
+  var map = {};
+  calExtrasForMonth(data, ym).forEach(function(it){
+    var t = map[it.date] || (map[it.date] = { fixed:0, sub:0, installment:0, total:0, count:0, items:[] });
+    t[it.kind] += it.amount;
+    t.total += it.amount;
+    t.count++;
+    t.items.push(it);
+  });
+  return map;
+}
+function calExtraSum(byDay){
+  var sum = { fixed:0, sub:0, installment:0, total:0, count:0 };
+  Object.keys(byDay || {}).forEach(function(k){
+    var t = byDay[k];
+    sum.fixed += t.fixed; sum.sub += t.sub; sum.installment += t.installment;
+    sum.total += t.total; sum.count += t.count;
+  });
+  return sum;
 }
 /* 일~토 7열 그리드. 앞뒤 빈칸은 null. */
 function calGrid(ym){
@@ -3133,6 +3206,25 @@ function createSyncEngine(options){
       '<div class="row-a num ' + amtCls + '">' + amtSign + won(e.amount) + '</div></div>';
   }
 
+  /* 달력 그날 내역에 함께 보이는 고정지출·구독·할부 회차 줄 — 누르면 그 항목 수정 창이 열린다 */
+  function calExtraRowHtml(it){
+    var isFixed = it.kind === 'fixed';
+    var isSub = it.kind === 'sub';
+    var info = isFixed ? catInfo(meta(), it.category, 'expense') : isSub ? { icon:'🔁' } : { icon:'💳' };
+    var badge = isFixed ? '<span class="badge fixed">고정</span>'
+      : isSub ? '<span class="badge sub">구독</span>'
+      : '<span class="badge inst">할부 ' + it.nth + '/' + it.total + '</span>';
+    var tail = [];
+    if (it.category && !isSub) tail.push(esc(it.category));
+    if (it.method) tail.push(esc(it.method));
+    var action = isFixed ? 'cal-fixed' : isSub ? 'cal-sub' : 'cal-inst';
+    return '<div class="row" data-action="' + action + '" data-id="' + esc(it.id) + '" role="button" tabindex="0">' +
+      '<div class="avatar">' + info.icon + '</div>' +
+      '<div class="row-main"><div class="row-t">' + esc(it.name) + '</div>' +
+        '<div class="row-s">' + badge + tail.join('<span class="sep">·</span>') + '</div></div>' +
+      '<div class="row-a num">−' + won(it.amount) + '</div></div>';
+  }
+
   /* ================= 달력(월간) ================= */
   function calSubLabel(){
     var t = today();
@@ -3147,6 +3239,10 @@ function createSyncEngine(options){
     var entries = entriesInMonth(state.data, state.calMonth);
     var totals = dayTotals(entries);
     var mt = monthTotals(entries);
+    var extras = calExtraByDay(state.data, state.calMonth);
+    var exSum = calExtraSum(extras);
+    var monthExpense = mt.expense + exSum.total;
+    var monthNet = mt.income - monthExpense;
     var todayKey = ymd(today());
     if (state.calDay && String(state.calDay).slice(0, 7) !== state.calMonth) state.calDay = '';
 
@@ -3154,16 +3250,21 @@ function createSyncEngine(options){
     g.cells.forEach(function(c){
       if (!c){ cells += '<div class="cal-cell is-empty" aria-hidden="true"></div>'; return; }
       var t = totals[c.ymd] || null;
+      var ex = extras[c.ymd] || null;
+      var dayExpense = (t ? t.expense : 0) + (ex ? ex.total : 0);
       var cls = 'cal-cell';
       if (c.dow === 0) cls += ' sun';
       if (c.dow === 6) cls += ' sat';
       if (c.ymd === todayKey) cls += ' today';
       if (c.ymd === state.calDay) cls += ' sel';
-      var expTxt = t && t.expense ? '−' + calAmount(t.expense) : '';
+      var expTxt = dayExpense ? '−' + calAmount(dayExpense) : '';
       var incTxt = t && t.income ? '+' + calAmount(t.income) : '';
       var dots = '';
       if (t && t.transferCount) dots += '<i class="cdot" title="이체"></i>';
       if (t && t.instCount) dots += '<i class="cdot" title="할부 원금"></i>';
+      if (ex && ex.fixed) dots += '<i class="cdot fx" title="고정지출"></i>';
+      if (ex && ex.sub) dots += '<i class="cdot sb" title="구독"></i>';
+      if (ex && ex.installment) dots += '<i class="cdot in" title="할부 회차"></i>';
       var aria = g.m + '월 ' + c.day + '일';
       if (expTxt) aria += ' 지출 ' + expTxt;
       if (incTxt) aria += ' 수입 ' + incTxt;
@@ -3188,12 +3289,19 @@ function createSyncEngine(options){
     }).join('') + '</div>';
 
     var sum = '<div class="cal-sum">' +
-      '<div class="cs"><span>지출</span><b class="neg num">' + (mt.expense ? '−' + wonUnit(mt.expense) : '0원') + '</b></div>' +
+      '<div class="cs"><span>지출</span><b class="neg num">' + (monthExpense ? '−' + wonUnit(monthExpense) : '0원') + '</b></div>' +
       '<div class="cs"><span>수입</span><b class="pos num">' + (mt.income ? '+' + wonUnit(mt.income) : '0원') + '</b></div>' +
-      '<div class="cs"><span>차액</span><b class="num ' + (mt.net < 0 ? 'neg' : mt.net > 0 ? 'pos' : '') + '">' +
-        (mt.net > 0 ? '+' : mt.net < 0 ? '−' : '') + wonUnit(Math.abs(mt.net)) + '</b></div>' +
+      '<div class="cs"><span>차액</span><b class="num ' + (monthNet < 0 ? 'neg' : monthNet > 0 ? 'pos' : '') + '">' +
+        (monthNet > 0 ? '+' : monthNet < 0 ? '−' : '') + wonUnit(Math.abs(monthNet)) + '</b></div>' +
     '</div>' +
-    '<div class="cal-note">이체·할부 원금은 지출 합계에서 빼요. 고정지출·구독·할부 회차는 ‘결산’ 탭 합계에 잡혀요.</div>';
+    (exSum.count
+      ? '<div class="cal-exsum">' + [
+          exSum.fixed ? '고정 ' + wonUnit(exSum.fixed) : '',
+          exSum.sub ? '구독 ' + wonUnit(exSum.sub) : '',
+          exSum.installment ? '할부 ' + wonUnit(exSum.installment) : ''
+        ].filter(Boolean).join(' · ') + '</div>'
+      : '') +
+    '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부 월 회차는 결제일에 함께 표시돼요.</div>';
 
     var dayHtml;
     if (!state.calDay){
@@ -3202,12 +3310,16 @@ function createSyncEngine(options){
       var dd = dateFromYmd(state.calDay);
       var dayList = entries.filter(function(e){ return e.date === state.calDay; });
       var dt = totals[state.calDay] || null;
+      var dex = extras[state.calDay] || null;
+      var dayExp = (dt ? dt.expense : 0) + (dex ? dex.total : 0);
       var bits = [];
-      if (dt && dt.expense) bits.push('지출 ' + wonUnit(dt.expense));
+      if (dayExp) bits.push('지출 ' + wonUnit(dayExp));
       if (dt && dt.income) bits.push('수입 ' + wonUnit(dt.income));
       if (dt && dt.transferCount) bits.push('이체 ' + dt.transferCount + '건');
       if (dt && dt.instCount) bits.push('할부 원금 ' + dt.instCount + '건');
-      var rows = dayList.map(entryRowHtml).join('');
+      if (dex) bits.push('고정·구독·할부 ' + dex.count + '건');
+      var rows = dayList.map(entryRowHtml).join('') +
+        (dex ? dex.items.map(calExtraRowHtml).join('') : '');
       dayHtml = '<div class="cal-day">' +
         '<div class="cal-day-h"><span>' + (dd ? fmtDateShort(dd) : esc(state.calDay)) + ' 내역</span>' +
           '<span class="nums">' + (bits.join(' · ') || (dayList.length ? dayList.length + '건' : '')) + '</span></div>' +
@@ -3438,6 +3550,8 @@ function createSyncEngine(options){
     renderSubs();
     renderInst();
     renderEntryControls();
+    /* 달력을 보고 있을 때 고정지출·구독·할부를 고치면 그 자리에서 바로 다시 그린다 */
+    if (state.entryView === 'calendar') renderCalendar();
   }
 
   /* ================= modal pieces ================= */
@@ -4181,6 +4295,9 @@ function createSyncEngine(options){
         renderCalendar();
         break;
       case 'cal-day': state.calDay = el.getAttribute('data-ymd') || ''; renderCalendar(); break;
+      case 'cal-fixed': openModal('fixed', id); break;
+      case 'cal-sub': openModal('sub', id); break;
+      case 'cal-inst': openModal('inst', id); break;
       case 'cal-add': {
         if (!state.calDay) break;
         if (state.editingEntry) resetEntryForm(true);
