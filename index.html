@@ -660,7 +660,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.8';
+var APP_VERSION = '2.9';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1643,6 +1643,12 @@ function transferLabel(e, data){
   var from = accountById(data, e.account), to = accountById(data, e.toAccount);
   return (from ? from.name : '출금 계좌') + ' → ' + (to ? to.name : '입금 계좌');
 }
+/* 고정지출·구독·할부가 계좌에서 나가는 것으로 볼 계좌 — 체크카드는 연결 계좌가 우선이다. */
+function scheduledAccountId(data, item){
+  if (!item) return '';
+  var linked = cardLinkedAccount(data, item.method);
+  return linked || item.account || '';
+}
 function accountFlows(data, key){
   var ents = entriesInCycle(data, key);
   return (data.accounts || []).map(function(acc){
@@ -1661,15 +1667,15 @@ function accountFlows(data, key){
     });
     var scheduled = 0;
     (data.fixed || []).forEach(function(f){
-      if (f.active === false || f.account !== acc.id) return;
+      if (f.active === false || scheduledAccountId(data, f) !== acc.id) return;
       scheduled += Number(f.amount) || 0;
     });
     (data.subs || []).forEach(function(s){
-      if (s.active === false || s.account !== acc.id) return;
+      if (s.active === false || scheduledAccountId(data, s) !== acc.id) return;
       scheduled += Number(s.amount) || 0;
     });
     (data.installments || []).forEach(function(i){
-      if (i.account !== acc.id) return;
+      if (scheduledAccountId(data, i) !== acc.id) return;
       scheduled += instMonthlyForCycle(i, key);
     });
     return {
@@ -3743,6 +3749,42 @@ function createSyncEngine(options){
       '<button class="x" data-action="close-modal" aria-label="닫기">✕</button></div>' + bodyHtml + '</div></div>';
   }
 
+  /* ---------- 고정지출·구독·할부의 출금계좌 칸 ----------
+     지출 입력과 같은 규칙: 계좌에서 바로 나가는 결제(계좌이체·자동이체·현금)에만 계좌를 묻고,
+     신용·체크카드는 카드 쪽 정보(체크는 연결 계좌)로 처리하므로 칸을 숨긴다. */
+  function cardPayInfo(method){
+    var card = !isBankMethod(method);
+    var debit = card && isDebitCard(state.data, method);
+    var linked = debit ? accountById(state.data, cardLinkedAccount(state.data, method)) : null;
+    return { card: card, debit: debit, linked: linked };
+  }
+  function cardPayHint(info){
+    if (!info.card) return '';
+    return info.debit
+      ? '<b>체크카드</b> · ' + (info.linked ? esc(info.linked.name) : '연결 계좌 없음') + '에서 바로 출금됩니다.'
+      : '<b>카드</b> 결제는 카드 청구로 나가서 출금 계좌를 따로 고를 필요가 없어요.';
+  }
+  function modalAccountField(key, method, account, label, hint){
+    var info = cardPayInfo(method);
+    return '<div class="field" id="' + key + 'AccountField"' + (info.card ? ' hidden' : '') + '>' +
+      '<label for="' + key + 'Account">' + label + '</label>' +
+      '<select class="input" id="' + key + 'Account">' + accountOptions(info.card ? '' : account, true) + '</select>' +
+      (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>' +
+      '<div class="hint" id="' + key + 'CardHint"' + (info.card ? '' : ' hidden') + '>' + cardPayHint(info) + '</div>';
+  }
+  function refreshModalAccountField(key){
+    if (!state.modal) return;
+    var mSel = document.getElementById(key + 'Method');
+    if (!mSel) return;
+    var info = cardPayInfo(mSel.value);
+    var box = document.getElementById(key + 'AccountField');
+    if (box) box.hidden = info.card;
+    var aSel = document.getElementById(key + 'Account');
+    if (aSel && info.card) aSel.value = '';
+    var hint = document.getElementById(key + 'CardHint');
+    if (hint){ hint.hidden = !info.card; hint.innerHTML = cardPayHint(info); }
+  }
+
   function fixedForm(f){
     var isNew = !f;
     f = f || { name:'', category:'생활비', amount:'', day: todayStart().getDate(), method: meta().methods[0] || '자동이체', account:'', active:true, note:'' };
@@ -3756,7 +3798,7 @@ function createSyncEngine(options){
         field('결제/이체일', '<select class="input" id="fDay">' + dayOptions(f.day) + '</select>') +
         field('결제수단', '<select class="input" id="fMethod">' + methodOptions(f.method) + '</select>') +
       '</div>' +
-      field('출금 계좌 (선택)', '<select class="input" id="fAccount">' + accountOptions(f.account, true) + '</select>', '계좌이체·자동이체면 계좌를 골라 두면 계좌별 결산에 잡힙니다.') +
+      modalAccountField('f', f.method, f.account, '출금 계좌 (선택)', '계좌이체·자동이체면 계좌를 골라 두면 계좌별 결산에 잡힙니다.') +
       field('메모 (선택)', '<input class="input" id="fNote" maxlength="40" placeholder="예: 매월 21일 자동이체" value="' + esc(f.note || '') + '">') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-fixed">삭제</button>') +
@@ -3772,10 +3814,8 @@ function createSyncEngine(options){
         field('월 요금', '<div class="money-wrap"><input class="input num" id="sAmount" data-money inputmode="numeric" placeholder="0" value="' + (s.amount ? won(s.amount) : '') + '"><span class="unit">원</span></div>') +
         field('결제일', '<select class="input" id="sDay">' + dayOptions(s.day) + '</select>') +
       '</div>' +
-      '<div class="form-grid">' +
-        field('결제수단', '<select class="input" id="sMethod">' + methodOptions(s.method) + '</select>') +
-        field('출금 계좌 (선택)', '<select class="input" id="sAccount">' + accountOptions(s.account, true) + '</select>') +
-      '</div>' +
+      field('결제수단', '<select class="input" id="sMethod">' + methodOptions(s.method) + '</select>') +
+      modalAccountField('s', s.method, s.account, '출금 계좌 (선택)', '계좌이체·자동이체면 계좌를 골라 두면 계좌별 결산에 잡힙니다.') +
       field('메모 (선택)', '<input class="input" id="sNote" maxlength="40" placeholder="예: 가족 요금제" value="' + esc(s.note || '') + '">') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-sub">삭제</button>') +
@@ -3807,7 +3847,7 @@ function createSyncEngine(options){
         field('결제수단', '<select class="input" id="iMethod">' + methodOptions(i.method) + '</select>') +
         field('분류', '<select class="input" id="iCategory">' + categoryOptions(i.category, 'expense') + '</select>') +
       '</div>' +
-      field('출금 계좌 (선택)', '<select class="input" id="iAccount">' + accountOptions(i.account, true) + '</select>') +
+      modalAccountField('i', i.method, i.account, '출금 계좌 (선택)', '') +
       (i.entryId ? '<div class="hint">지출 내역에서 만든 할부입니다. 금액·개월 수를 바꾸면 내역 탭의 원거래도 함께 맞춰지고, 삭제하면 그 지출은 일시불 기록으로 남습니다.</div>' : '') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-inst">삭제</button>') +
@@ -4111,7 +4151,8 @@ function createSyncEngine(options){
       var amount = parseAmount(g('fAmount').value);
       if (!name) { toast('이름을 입력해 주세요'); return; }
       if (amount <= 0) { toast('금액을 입력해 주세요'); return; }
-      var payload = { name:name, category:g('fCategory').value, amount:amount, day:Number(g('fDay').value) || 1, method:g('fMethod').value, account:g('fAccount').value, note:g('fNote').value.trim() };
+      var fMethod = g('fMethod').value;
+      var payload = { name:name, category:g('fCategory').value, amount:amount, day:Number(g('fDay').value) || 1, method:fMethod, account:isBankMethod(fMethod) ? g('fAccount').value : '', note:g('fNote').value.trim() };
       if (m.id) {
         var t = state.data.fixed.find(function(x){ return x.id === m.id; });
         if (t) Object.keys(payload).forEach(function(k){ t[k] = payload[k]; });
@@ -4125,7 +4166,8 @@ function createSyncEngine(options){
       var sAmount = parseAmount(g('sAmount').value);
       if (!sName) { toast('서비스 이름을 입력해 주세요'); return; }
       if (sAmount <= 0) { toast('월 요금을 입력해 주세요'); return; }
-      var sp = { name:sName, category:'구독', amount:sAmount, day:Number(g('sDay').value) || 1, method:g('sMethod').value, account:g('sAccount').value, note:g('sNote').value.trim() };
+      var sMethod = g('sMethod').value;
+      var sp = { name:sName, category:'구독', amount:sAmount, day:Number(g('sDay').value) || 1, method:sMethod, account:isBankMethod(sMethod) ? g('sAccount').value : '', note:g('sNote').value.trim() };
       if (m.id) {
         var sx = state.data.subs.find(function(x){ return x.id === m.id; });
         if (sx) Object.keys(sp).forEach(function(k){ sx[k] = sp[k]; });
@@ -4144,7 +4186,7 @@ function createSyncEngine(options){
       if (monthly <= 0) { toast('금액을 입력해 주세요'); return; }
       var startVal = g('iStart').value;
       var ip = { name:iName, category:g('iCategory').value, monthly:monthly, months:months, day:Number(g('iDay').value) || 1,
-        startMonth: /^\d{4}-\d{2}$/.test(startVal) ? startVal : monthValue(), method:g('iMethod').value, account:g('iAccount').value, note:'' };
+        startMonth: /^\d{4}-\d{2}$/.test(startVal) ? startVal : monthValue(), method:g('iMethod').value, account:isBankMethod(g('iMethod').value) ? g('iAccount').value : '', note:'' };
       if (m.id) {
         var ix = state.data.installments.find(function(x){ return x.id === m.id; });
         if (ix) {
@@ -4769,6 +4811,10 @@ function createSyncEngine(options){
       }
       if (ev.target.id === 'eMethod') {
         refreshEntryModalAccount();
+        return;
+      }
+      if (ev.target.id === 'fMethod' || ev.target.id === 'sMethod' || ev.target.id === 'iMethod'){
+        refreshModalAccountField(ev.target.id.charAt(0));
         return;
       }
       if (ev.target.id === 'itemNewCardType' || ev.target.id === 'itemEditCardType') {
