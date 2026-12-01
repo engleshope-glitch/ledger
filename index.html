@@ -335,6 +335,38 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 #toast{position:fixed;left:50%;bottom:calc(94px + env(safe-area-inset-bottom));transform:translate(-50%,14px);background:#101828;color:#fff;font-size:13px;font-weight:800;padding:11px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:.22s;z-index:80;max-width:calc(100vw - 40px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* sync pill / banner / card */
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.brand > div{min-width:0}
+.brand-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync-pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:11px;font-weight:800;color:var(--muted);letter-spacing:-.02em;white-space:nowrap;max-width:132px;flex:none}
+.sync-pill .sp-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75;flex:none}
+.sync-pill .sp-t{overflow:hidden;text-overflow:ellipsis}
+.sync-pill.is-on{color:var(--accent);border-color:rgba(79,70,229,.32);background:var(--accent-soft)}
+.sync-pill.is-ok{color:var(--pos);border-color:rgba(15,157,118,.32);background:rgba(15,157,118,.1)}
+.sync-pill.is-warn{color:var(--warn-fg);border-color:rgba(161,98,7,.32);background:var(--warn-bg)}
+.sync-pill.is-busy .sp-dot{animation:spulse 1.1s ease-in-out infinite}
+@keyframes spulse{0%,100%{opacity:.3}50%{opacity:1}}
+.sync-banner{display:flex;align-items:center;gap:10px;padding:11px 11px 11px 12px;border-radius:15px;border:1px dashed rgba(79,70,229,.35);background:linear-gradient(135deg,var(--accent-soft),var(--card))}
+.sync-banner .sb-i{font-size:16px;flex:none;line-height:1}
+.sync-banner .sb-m{flex:1;min-width:0}
+.sync-banner .sb-m b{display:block;font-size:12.5px;font-weight:800;letter-spacing:-.01em}
+.sync-banner .sb-m span{display:block;font-size:11px;color:var(--muted);font-weight:700;margin-top:2px;line-height:1.4}
+.sync-banner .sb-go{flex:none;height:32px;padding:0 13px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;font-weight:800}
+.sync-banner .sb-x{flex:none;width:26px;height:26px;color:var(--muted);font-size:12px;line-height:1}
+.sync-card{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card)}
+.sync-card .sc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px}
+.sync-card .sc-t{font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap;letter-spacing:-.01em}
+.sync-card .sc-s{font-size:10.5px;font-weight:800;color:var(--muted);background:var(--card-2);padding:3px 7px;border-radius:999px}
+.sync-card .sc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
+.sync-card .sc-row:first-child{border-top:0;padding-top:0}
+.sync-card .sc-row span{color:var(--muted);font-weight:800;flex:none}
+.sync-card .sc-row b{font-weight:800;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (max-width:400px){
+  .sync-pill{padding:0 8px;gap:5px}
+  .sync-pill .sp-t{max-width:56px}
+}
+
 /* tablet / desktop */
 @media (min-width:820px){
   .tabbar{position:static;max-width:1080px;margin:0 auto;padding:2px 14px 0;gap:7px;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0}
@@ -376,9 +408,14 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
         <div class="brand-s">15일 기준 결산 · 주별 · 카드별 · 계좌별</div>
       </div>
     </div>
-    <button class="icon-btn" data-action="open-settings" aria-label="설정 및 백업">
+    <div class="top-actions">
+      <button class="sync-pill" id="syncPill" data-action="open-sync" aria-label="클라우드 동기화">
+        <span class="sp-dot"></span><span class="sp-t" id="syncPillText">로컬 저장</span>
+      </button>
+      <button class="icon-btn" data-action="open-settings" aria-label="설정 및 백업">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64 1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.91z"/></svg>
     </button>
+    </div>
   </div>
 </header>
 
@@ -1152,6 +1189,373 @@ function sampleData(today){
   ];
   return data;
 }
+/* ==================== CLOUD SYNC (Supabase REST) ==================== */
+var SYNC_URL = 'https://zzrgjdzybrjemkorrlmj.supabase.co';
+var SYNC_KEY = 'sb_publishable_1O-0pNy8_vOFMr51HHgxxg_qkt8d4wm';
+var AUTH_KEY = 'jinhyun.ledger.auth.v1';
+var SYNC_DELAY = 800;
+
+/* --- pure helpers --- */
+function ledgerCount(d){
+  if (!d || typeof d !== 'object') return 0;
+  function n(k){ return Array.isArray(d[k]) ? d[k].length : 0; }
+  return n('entries') + n('fixed') + n('subs') + n('installments') + n('adjusts');
+}
+function ledgerLooksEmpty(d){ return ledgerCount(d) === 0; }
+function ledgerLooksSample(d){
+  if (!d || !Array.isArray(d.entries) || !d.entries.length) return false;
+  for (var i = 0; i < d.entries.length; i++){
+    var id = String((d.entries[i] && d.entries[i].id) || '');
+    if (id.indexOf('smp-') !== 0) return false;
+  }
+  return true;
+}
+function planSync(remote, ctx){
+  ctx = ctx || {};
+  var hasRemote = !!(remote && remote.data);
+  if (!hasRemote) return ctx.pristine ? 'none' : 'push';
+  if (ctx.dirty) return 'push';
+  if (ctx.pristine) return 'pull';
+  if (!ctx.lastSyncedAt) return ledgerLooksEmpty(remote.data) ? 'push' : 'pull';
+  var rt = Date.parse(remote.updated_at || '') || 0;
+  var lt = Date.parse(ctx.lastSyncedAt) || 0;
+  if (!rt) return 'push';
+  return rt > lt + 1500 ? 'pull' : 'none';
+}
+function authSessionFrom(data, prev){
+  data = data || {};
+  prev = prev || {};
+  if (!data.access_token) return null;
+  var user = data.user || {};
+  var expSec = Number(data.expires_at);
+  if (!expSec && data.expires_in) expSec = Math.round(Date.now() / 1000) + Number(data.expires_in);
+  return {
+    access_token: String(data.access_token),
+    refresh_token: String(data.refresh_token || prev.refresh_token || ''),
+    user_id: String(user.id || prev.user_id || ''),
+    email: String(user.email || prev.email || ''),
+    token_type: String(data.token_type || 'bearer'),
+    expires_at: expSec ? expSec * 1000 : Date.now() + 3300000,
+    last_synced_at: prev.last_synced_at || null
+  };
+}
+function authErrorText(status, message){
+  var m = String(message || '').toLowerCase();
+  if (status === 429 || m.indexOf('rate limit') >= 0) return '메일 발송 한도에 걸렸어요. 잠시 뒤 다시 시도해 주세요.';
+  if (m.indexOf('invalid login') >= 0 || m.indexOf('invalid credentials') >= 0) return '이메일 또는 비밀번호가 맞지 않아요.';
+  if (m.indexOf('email not confirmed') >= 0) return '아직 이메일 인증이 안 됐어요. 메일함의 인증 링크를 먼저 눌러 주세요.';
+  if (m.indexOf('already registered') >= 0 || m.indexOf('already been registered') >= 0) return '이미 가입된 이메일이에요. 로그인해 주세요.';
+  if (m.indexOf('at least 6') >= 0) return '비밀번호는 6자 이상으로 정해 주세요.';
+  if (m.indexOf('weak') >= 0 || m.indexOf('pwned') >= 0) return '너무 흔한 비밀번호예요. 다른 비밀번호로 정해 주세요.';
+  if (m.indexOf('invalid email') >= 0 || m.indexOf('unable to validate email') >= 0) return '이메일 주소를 다시 확인해 주세요.';
+  if (m.indexOf('signups not allowed') >= 0 || m.indexOf('signup is disabled') >= 0) return '지금은 새 가입을 받지 않는 상태예요.';
+  return '';
+}
+
+/* --- engine (transport is injectable so it can be tested headlessly) --- */
+function createSyncEngine(options){
+  var cfg = options || {};
+  var baseUrl = cfg.url || SYNC_URL;
+  var apiKey = cfg.key || SYNC_KEY;
+  var table = cfg.table || 'ledger_state';
+  var authKey = cfg.authKey || AUTH_KEY;
+  var delay = cfg.delay === undefined ? SYNC_DELAY : cfg.delay;
+  var clock = cfg.now || function(){ return new Date(); };
+  var schedule = cfg.schedule || function(fn, ms){ return setTimeout(fn, ms); };
+  var unschedule = cfg.cancel || function(t){ try { clearTimeout(t); } catch (e) {} };
+
+  var status = 'local';
+  var dirty = false;
+  var applying = false;
+  var busy = false;
+  var timer = null;
+  var lastPullAt = 0;
+  var session = null;
+
+  function box(){
+    if (cfg.storage) return cfg.storage;
+    try { if (typeof localStorage !== 'undefined' && localStorage) return localStorage; } catch (e) {}
+    return null;
+  }
+  function readJSON(k){
+    var s = box(); if (!s) return null;
+    try { var raw = s.getItem(k); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function writeJSON(k, v){
+    var s = box(); if (!s) return false;
+    try { s.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+  }
+  function dropKey(k){
+    var s = box(); if (!s) return;
+    try { s.removeItem(k); } catch (e) {}
+  }
+
+  session = readJSON(authKey);
+  if (session && !session.access_token) session = null;
+
+  function nowIso(){ return clock().toISOString(); }
+  function nowMs(){ return clock().getTime(); }
+  function setStatus(s){
+    if (status === s) return;
+    status = s;
+    try { if (cfg.onStatus) cfg.onStatus(status); } catch (e) {}
+  }
+  function saveSession(){ if (session) writeJSON(authKey, session); }
+  function isLoggedIn(){ return !!(session && session.access_token && session.user_id); }
+  function currentSession(){ return session ? JSON.parse(JSON.stringify(session)) : null; }
+
+  function defaultTransport(){
+    var f = null;
+    try { if (typeof fetch === 'function') f = fetch; } catch (e) { f = null; }
+    if (!f) return null;
+    return {
+      send: function(sp, cb){
+        var init = { method: sp.method, headers: sp.headers };
+        if (sp.body !== undefined) init.body = sp.body;
+        var p;
+        try { p = f(sp.url, init); } catch (e) { cb({ ok:false, status:0, offline:true, data:null }); return; }
+        p.then(function(res){
+          var parse = res && res.text ? res.text() : null;
+          if (!parse) { cb({ ok: !!res.ok, status: res.status, data:null }); return; }
+          parse.then(function(txt){
+            var data = null;
+            try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+            cb({ ok: !!res.ok, status: res.status, data: data });
+          }, function(){ cb({ ok: !!res.ok, status: res.status, data:null }); });
+        }, function(){ cb({ ok:false, status:0, offline:true, data:null }); });
+      }
+    };
+  }
+  function transport(){ return cfg.transport || defaultTransport(); }
+
+  function buildRequest(path, opts){
+    opts = opts || {};
+    var headers = { 'apikey': apiKey };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (opts.token) headers['Authorization'] = 'Bearer ' + opts.token;
+    if (opts.headers){
+      for (var k in opts.headers){
+        if (Object.prototype.hasOwnProperty.call(opts.headers, k)) headers[k] = opts.headers[k];
+      }
+    }
+    var sp = { url: baseUrl + path, method: opts.method || 'GET', headers: headers };
+    if (opts.body !== undefined) sp.body = JSON.stringify(opts.body);
+    return sp;
+  }
+  function send(sp, cb){
+    var t = transport();
+    if (!t) { cb({ ok:false, status:0, offline:true, data:null }); return; }
+    try { t.send(sp, function(res){ cb(res || { ok:false, status:0, offline:true, data:null }); }); }
+    catch (e) { cb({ ok:false, status:0, offline:true, data:null }); }
+  }
+  function errorMessage(res){
+    var d = res && res.data;
+    if (!d) return '';
+    if (typeof d === 'string') return d;
+    return String(d.error_description || d.msg || d.message || d.error || '');
+  }
+  function friendlyError(res){
+    if (!res || res.offline) return '인터넷 연결을 확인해 주세요.';
+    return authErrorText(res.status, errorMessage(res)) || '잠시 뒤에 다시 시도해 주세요.';
+  }
+
+  function refresh(cb){
+    if (!session || !session.refresh_token) { cb({ code:'no-refresh' }); return; }
+    send(buildRequest('/auth/v1/token?grant_type=refresh_token', {
+      method:'POST', body:{ refresh_token: session.refresh_token }
+    }), function(res){
+      if (!res.ok || !res.data || !res.data.access_token) { cb({ code:'refresh-failed', status: res.status }); return; }
+      var next = authSessionFrom(res.data, session);
+      if (!next) { cb({ code:'refresh-failed' }); return; }
+      session = next; saveSession(); cb(null);
+    });
+  }
+  function withToken(cb, tried){
+    if (!isLoggedIn()) { cb({ code:'no-session' }); return; }
+    var fresh = Number(session.expires_at || 0) - nowMs() > 60000;
+    if (fresh || tried) { cb(null, session.access_token); return; }
+    refresh(function(err){
+      if (err) { cb(err); return; }
+      withToken(cb, 1);
+    });
+  }
+  function authed(sp, cb, tried){
+    withToken(function(err, token){
+      if (err) { cb({ ok:false, status:0, auth:true, offline:false, data:null }); return; }
+      sp.headers['Authorization'] = 'Bearer ' + token;
+      send(sp, function(res){
+        if (res.status === 401 && !tried && session && session.refresh_token){
+          refresh(function(e2){ if (e2) { cb(res); return; } authed(sp, cb, true); });
+          return;
+        }
+        cb(res);
+      });
+    });
+  }
+
+  function pullSpec(){
+    return buildRequest('/rest/v1/' + table + '?user_id=eq.' + encodeURIComponent(session.user_id) + '&select=data,updated_at', {
+      headers: { 'Accept': 'application/json' }
+    });
+  }
+  function upsertSpec(dataObj, ts){
+    return buildRequest('/rest/v1/' + table + '?on_conflict=user_id', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=representation', 'Accept': 'application/json' },
+      body: { user_id: session.user_id, data: dataObj, updated_at: ts }
+    });
+  }
+
+  function applyRemote(remote){
+    applying = true;
+    try { if (cfg.setData) cfg.setData(remote.data); } catch (e) {}
+    if (session && remote.updated_at) { session.last_synced_at = String(remote.updated_at); saveSession(); }
+    dirty = false;
+    try { if (cfg.onRemoteApplied) cfg.onRemoteApplied(); } catch (e) {}
+    applying = false;
+    setStatus('synced');
+  }
+
+  function push(cb){
+    cb = cb || function(){};
+    if (!isLoggedIn()) { cb({ code:'no-session' }); return; }
+    var data = cfg.getData ? cfg.getData() : null;
+    if (!data) { cb({ code:'no-data' }); return; }
+    var ts = nowIso();
+    authed(upsertSpec(data, ts), function(res){
+      if (!res.ok){ setStatus('pending'); cb({ code:'push-failed', offline: !!res.offline, status: res.status }); return; }
+      dirty = false;
+      session.last_synced_at = ts; saveSession();
+      setStatus('synced');
+      cb(null, { at: ts });
+    });
+  }
+
+  function runSync(cb){
+    cb = cb || function(){};
+    if (!isLoggedIn()) { setStatus('local'); cb({ code:'no-session' }); return; }
+    setStatus('syncing');
+    lastPullAt = nowMs();
+    authed(pullSpec(), function(res){
+      if (!res.ok){ setStatus('pending'); cb({ code:'pull-failed', offline: !!res.offline, status: res.status }); return; }
+      var rows = Array.isArray(res.data) ? res.data : [];
+      var remote = rows.length && rows[0] ? { data: rows[0].data, updated_at: rows[0].updated_at } : null;
+      var action = planSync(remote, {
+        lastSyncedAt: session.last_synced_at,
+        dirty: dirty,
+        pristine: cfg.isPristine ? !!cfg.isPristine() : false
+      });
+      if (action === 'pull'){ applyRemote(remote); cb(null, { pulled:true }); return; }
+      if (action === 'push'){ push(function(err){ if (err) { cb(err); return; } cb(null, { pushed:true }); }); return; }
+      if (remote && remote.updated_at){ session.last_synced_at = String(remote.updated_at); saveSession(); }
+      setStatus('synced');
+      cb(null, { pulled:false });
+    });
+  }
+
+  function signIn(email, password, cb){
+    cb = cb || function(){};
+    if (!email || !password) { cb({ code:'invalid-input' }); return; }
+    setStatus('syncing');
+    send(buildRequest('/auth/v1/token?grant_type=password', {
+      method:'POST', body:{ email: email, password: password }
+    }), function(res){
+      if (!res.ok){
+        setStatus(isLoggedIn() ? 'synced' : 'local');
+        cb({ code:'auth-failed', status: res.status, offline: !!res.offline, message: friendlyError(res) });
+        return;
+      }
+      var next = authSessionFrom(res.data, null);
+      if (!next) { setStatus('local'); cb({ code:'bad-response' }); return; }
+      session = next; dirty = false; saveSession();
+      runSync(function(err){
+        cb(null, { needsConfirm:false, email: session.email, syncError: err || null });
+      });
+    });
+  }
+
+  function signUp(email, password, cb){
+    cb = cb || function(){};
+    if (!email || !password) { cb({ code:'invalid-input' }); return; }
+    setStatus('syncing');
+    send(buildRequest('/auth/v1/signup', {
+      method:'POST', body:{ email: email, password: password }
+    }), function(res){
+      if (!res.ok){
+        setStatus(isLoggedIn() ? 'synced' : 'local');
+        cb({ code:'signup-failed', status: res.status, offline: !!res.offline, message: friendlyError(res) });
+        return;
+      }
+      var next = authSessionFrom(res.data, null);
+      if (next){
+        session = next; dirty = false; saveSession();
+        runSync(function(){ cb(null, { needsConfirm:false, email: session.email }); });
+        return;
+      }
+      var u = (res.data && res.data.user) || {};
+      setStatus('local');
+      cb(null, {
+        needsConfirm: true,
+        email: String(u.email || email),
+        alreadyRegistered: Array.isArray(u.identities) && u.identities.length === 0
+      });
+    });
+  }
+
+  function signOut(){
+    if (timer){ unschedule(timer); timer = null; }
+    session = null; dirty = false;
+    dropKey(authKey);
+    setStatus('local');
+  }
+
+  function syncNow(cb){
+    cb = cb || function(){};
+    if (!isLoggedIn()) { setStatus('local'); cb({ code:'no-session' }); return; }
+    if (busy) { cb({ code:'busy' }); return; }
+    busy = true;
+    runSync(function(err, info){ busy = false; cb(err, info); });
+  }
+
+  function touch(){
+    if (applying) return;
+    if (!isLoggedIn()) { setStatus('local'); return; }
+    dirty = true;
+    setStatus('syncing');
+    if (timer){ unschedule(timer); timer = null; }
+    function flush(){
+      timer = null;
+      if (busy) { timer = schedule(flush, delay); return; }
+      busy = true;
+      push(function(){ busy = false; });
+    }
+    timer = schedule(flush, delay);
+  }
+
+  function autoSync(force){
+    if (!isLoggedIn()) { setStatus('local'); return; }
+    if (busy) return;
+    if (!force && nowMs() - lastPullAt < 15000) return;
+    syncNow(function(){});
+  }
+
+  return {
+    start: function(){ if (isLoggedIn()) autoSync(true); else setStatus('local'); },
+    touch: touch,
+    autoSync: autoSync,
+    syncNow: syncNow,
+    signIn: signIn,
+    signUp: signUp,
+    signOut: signOut,
+    isLoggedIn: isLoggedIn,
+    isBusy: function(){ return busy; },
+    getStatus: function(){ return status; },
+    currentSession: currentSession,
+    buildRequest: buildRequest,
+    pullSpec: pullSpec,
+    upsertSpec: upsertSpec
+  };
+}
 /* ==================== LOGIC END ==================== */
 </script>
 
@@ -1212,6 +1616,198 @@ function sampleData(today){
     if (!storeSet(STORAGE_KEY, JSON.stringify(state.data))) {
       toast('저장 공간을 쓸 수 없어 이번 화면에만 남습니다');
     }
+    if (Sync) Sync.touch();
+  }
+
+  /* ================= cloud sync (UI) ================= */
+  var SYNC_BANNER_KEY = 'jinhyun.ledger.sync.banner.v1';
+  var SYNC_LABEL = { local:'로컬 저장', syncing:'동기화 중…', synced:'동기화됨 ✓', pending:'오프라인 대기' };
+  var syncBusy = false;
+
+  var Sync = createSyncEngine({
+    getData: function(){ return state.data; },
+    setData: function(raw){ state.data = normalizeData(raw); },
+    isPristine: function(){ return isDataEmpty() || ledgerLooksSample(state.data); },
+    onStatus: function(){ renderSyncUI(); },
+    onRemoteApplied: function(){
+      state.cycle = cycleKeyForDate(today());
+      persist();
+      renderAll();
+      toast('다른 기기 기록을 가져왔어요');
+    }
+  });
+
+  function syncBannerDismissed(){
+    try { return localStorage.getItem(SYNC_BANNER_KEY) === '1'; } catch (e) { return false; }
+  }
+  function dismissSyncBanner(){
+    try { localStorage.setItem(SYNC_BANNER_KEY, '1'); } catch (e) {}
+    renderSummary();
+  }
+  function syncLogged(){ return !!(Sync && Sync.isLoggedIn()); }
+  function syncStatusKey(){ return syncLogged() ? (Sync.getStatus() || 'local') : 'local'; }
+  function syncLabel(){ return SYNC_LABEL[syncStatusKey()] || '로컬 저장'; }
+  function syncPillClass(){
+    var s = syncStatusKey();
+    if (s === 'synced') return 'is-ok';
+    if (s === 'pending') return 'is-warn';
+    if (s === 'syncing') return 'is-on is-busy';
+    return '';
+  }
+  function fmtSyncTime(iso){
+    if (!iso) return '-';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '-';
+    var hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    var day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if (day.getTime() === todayStart().getTime()) return hm;
+    return pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' ' + hm;
+  }
+
+  function renderSyncUI(){
+    var label = syncLabel();
+    var text = document.getElementById('syncPillText');
+    if (text) text.textContent = label;
+    var pill = document.getElementById('syncPill');
+    if (pill){
+      pill.className = 'sync-pill' + (syncPillClass() ? ' ' + syncPillClass() : '');
+      pill.setAttribute('aria-label', '클라우드 동기화 · ' + label);
+    }
+    var logged = syncLogged();
+    var form = document.getElementById('syncForm');
+    if (form) form.hidden = logged;
+    var conn = document.getElementById('syncConnected');
+    if (conn) conn.hidden = !logged;
+    if (logged){
+      var s = Sync.currentSession() || {};
+      var emailEl = document.getElementById('syncEmailText');
+      if (emailEl) emailEl.textContent = s.email || '-';
+      var timeEl = document.getElementById('syncTimeText');
+      if (timeEl) timeEl.textContent = fmtSyncTime(s.last_synced_at);
+      var stEl = document.getElementById('syncStatusText');
+      if (stEl) stEl.textContent = label;
+    }
+  }
+
+  function syncCardHtml(){
+    var logged = syncLogged();
+    return '<div class="sync-card">' +
+      '<div class="sc-h"><div class="sc-t">☁️ 클라우드 동기화<span class="sc-s">폰 ↔ 태블릿</span></div>' +
+        '<span class="sync-pill ' + syncPillClass() + '" style="pointer-events:none"><span class="sp-dot"></span><span class="sp-t">' + esc(syncLabel()) + '</span></span></div>' +
+      '<div id="syncForm"' + (logged ? ' hidden' : '') + '>' +
+        '<div class="field"><label for="syncEmail">이메일</label>' +
+          '<input class="input" id="syncEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></div>' +
+        '<div class="field" style="margin-top:9px"><label for="syncPassword">비밀번호</label>' +
+          '<input class="input" id="syncPassword" type="password" autocomplete="current-password" placeholder="6자 이상"></div>' +
+        '<div class="btn-row" style="margin-top:11px">' +
+          '<button class="btn btn-primary" data-action="sync-login">로그인</button>' +
+          '<button class="btn" data-action="sync-signup">회원가입</button></div>' +
+        '<div class="hint" style="margin-top:10px">처음 한 번만 이메일·비밀번호로 가입(이메일 인증 1회 필요할 수 있음)한 뒤, 폰과 태블릿에서 같은 계정으로 로그인하면 자동 동기화됩니다.</div>' +
+      '</div>' +
+      '<div id="syncConnected"' + (logged ? '' : ' hidden') + '>' +
+        '<div class="sc-row"><span>계정</span><b id="syncEmailText">' + esc(logged ? (Sync.currentSession() || {}).email || '-' : '') + '</b></div>' +
+        '<div class="sc-row"><span>마지막 동기화</span><b id="syncTimeText">' + esc(logged ? fmtSyncTime((Sync.currentSession() || {}).last_synced_at) : '-') + '</b></div>' +
+        '<div class="sc-row"><span>상태</span><b id="syncStatusText">' + esc(syncLabel()) + '</b></div>' +
+        '<div class="btn-row" style="margin-top:11px">' +
+          '<button class="btn btn-primary" data-action="sync-now">지금 동기화</button>' +
+          '<button class="btn btn-danger" data-action="sync-logout">로그아웃</button></div>' +
+        '<div class="hint" style="margin-top:9px">' +
+          (syncLabel() === '오프라인 대기'
+            ? '연결이 되면 자동으로 다시 시도합니다. 기록은 이 기기에 그대로 남아 있어요.'
+            : '다른 기기에서 같은 계정으로 로그인하면 자동으로 맞춰집니다.') +
+        '</div>' +
+      '</div></div>';
+  }
+
+  function syncBannerHtml(){
+    if (syncLogged() || syncBannerDismissed()) return '';
+    return '<div class="sync-banner">' +
+      '<div class="sb-i">☁️</div>' +
+      '<div class="sb-m"><b>폰 ↔ 태블릿 자동 동기화</b><span>이메일로 한 번만 로그인하면 두 기기가 같은 장부를 씁니다.</span></div>' +
+      '<button class="sb-go" data-action="open-sync">시작</button>' +
+      '<button class="sb-x" data-action="dismiss-sync-banner" aria-label="닫기">✕</button></div>';
+  }
+
+  function syncInputs(){
+    var e = document.getElementById('syncEmail');
+    var p = document.getElementById('syncPassword');
+    return {
+      email: e ? String(e.value || '').trim() : '',
+      password: p ? String(p.value || '') : ''
+    };
+  }
+  function syncRefreshSheet(){
+    renderSyncUI();
+    if (state.modal && state.modal.type === 'settings') renderModal();
+    else renderAll();
+  }
+  function errText(err){
+    if (!err) return '오류가 났어요';
+    if (err.code === 'invalid-input') return '이메일과 비밀번호를 확인해 주세요';
+    if (err.code === 'bad-response') return '응답을 이해하지 못했어요. 다시 시도해 주세요';
+    if (err.message) return err.message;
+    if (err.offline) return '인터넷 연결을 확인해 주세요';
+    return '잠시 뒤에 다시 시도해 주세요';
+  }
+
+  function doSyncAuth(kind){
+    if (!Sync) return;
+    if (syncBusy) { toast('잠시만 기다려 주세요'); return; }
+    var v = syncInputs();
+    if (!v.email) { toast('이메일을 입력해 주세요'); return; }
+    if (!v.password) { toast('비밀번호를 입력해 주세요'); return; }
+    if (v.password.length < 6) { toast('비밀번호는 6자 이상으로 정해 주세요'); return; }
+    syncBusy = true;
+    toast(kind === 'login' ? '로그인하는 중…' : '가입하는 중…');
+    var run = kind === 'login' ? Sync.signIn : Sync.signUp;
+    run(v.email, v.password, function(err, info){
+      syncBusy = false;
+      if (err){
+        syncRefreshSheet();
+        toast(errText(err));
+        return;
+      }
+      if (info && info.needsConfirm){
+        var p = document.getElementById('syncPassword');
+        if (p) p.value = '';
+        syncRefreshSheet();
+        toast(info.alreadyRegistered
+          ? '이미 가입된 이메일 같아요. 로그인해 보세요'
+          : '가입 메일을 보냈어요! 메일함에서 인증 링크를 누른 뒤 로그인해 주세요');
+        return;
+      }
+      syncRefreshSheet();
+      toast('로그인했어요 · 자동 동기화를 켰습니다');
+    });
+  }
+
+  function doSyncLogout(){
+    if (!Sync || !syncLogged()) return;
+    if (!confirm('이 기기에서 클라우드 동기화를 끌까요?\n기기에 있는 기록은 그대로 남습니다.')) return;
+    Sync.signOut();
+    syncRefreshSheet();
+    toast('로그아웃했어요 · 이 기기에만 저장합니다');
+  }
+
+  function doSyncNow(){
+    if (!Sync || !syncLogged()) { toast('먼저 로그인해 주세요'); return; }
+    if (syncBusy) { toast('지금 동기화 중이에요'); return; }
+    syncBusy = true;
+    toast('동기화하는 중…');
+    Sync.syncNow(function(err, info){
+      syncBusy = false;
+      if (err){
+        syncRefreshSheet();
+        toast(err.code === 'busy' ? '지금 동기화 중이에요'
+          : (err.offline ? '오프라인 상태예요 · 연결되면 자동으로 다시 시도합니다'
+                         : '동기화하지 못했어요 · 잠시 뒤 다시 시도해 주세요'));
+        return;
+      }
+      syncRefreshSheet();
+      if (info && info.pulled) toast('다른 기기 기록을 가져왔어요');
+      else if (info && info.pushed) toast('클라우드에 저장했어요');
+      else toast('이미 최신 상태예요');
+    });
   }
 
   var toastTimer = null;
@@ -1448,7 +2044,7 @@ function sampleData(today){
     var welcome = isDataEmpty() ? welcomeHtml() : '';
     var left = '<div class="col">' + heroHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + '</div>';
     var right = '<div class="col">' + dateCard(c, prev) + categoryHtml(c) + (isCurrentCycle() ? upcomingHtml() : '') + '</div>';
-    return welcome + '<div class="two-col">' + left + right + '</div>';
+    return syncBannerHtml() + welcome + '<div class="two-col">' + left + right + '</div>';
   }
 
   /* ================= weekly ================= */
@@ -2066,18 +2662,24 @@ function sampleData(today){
   }
 
   function settingsHtml(){
-    return '<div class="stack-sm">' +
+    var loggedIn = syncLogged();
+    var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
+    return '<div class="stack-sm">' + syncCardHtml() +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="open-items"><span class="si-ico">🏷️</span><span>항목 설정<span class="si-sub">분류 · 카드/결제수단 · 계좌 추가·이름 변경·삭제</span></span></button>' +
-        '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">폰 ↔ 태블릿으로 옮기거나 백업할 때</span></span></button>' +
+        '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
         '<button class="sheet-item" data-action="load-sample"><span class="si-ico">🧪</span><span>샘플 데이터 넣기<span class="si-sub">예시 값으로 화면을 먼저 둘러보기</span></span></button>' +
         '<button class="sheet-item danger" data-action="reset-all"><span class="si-ico">🗑️</span><span>전체 초기화<span class="si-sub">모든 내역·고정지출·구독·할부를 지웁니다</span></span></button>' +
       '</div><div class="sheet-divider"></div>' +
-      '<div class="sheet-meta">저장 위치: <b>' + (state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)') + '</b>' + (state.storageOk ? '' : ' · <b style="color:var(--neg)">저장 불가 상태</b>') + '<br>' +
+      '<div class="sheet-meta">저장 위치: <b>' + storageWhere + '</b>' + (state.storageOk ? '' : ' · <b style="color:var(--neg)">저장 불가 상태</b>') + '<br>' +
         '기록 <b>' + state.data.entries.length + '건</b> · 고정지출 <b>' + state.data.fixed.length + '개</b> · 구독 <b>' + state.data.subs.length + '개</b> · 할부 <b>' + state.data.installments.length + '건</b><br>' +
         '계좌 <b>' + state.data.accounts.length + '개</b> · 결산 주기 매월 15일 ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
-      '<div class="hint">데이터는 서버로 보내지 않고 기기 안에만 저장됩니다. 브라우저 기록을 지우면 함께 사라지니 가끔 JSON으로 내보내 백업해 두세요.</div></div>';
+      '<div class="hint">' +
+        (loggedIn
+          ? '기록은 로그인한 계정의 클라우드(Supabase)에만 저장되고, 그 계정으로 로그인한 기기에서만 읽을 수 있습니다(행 수준 보안). 그래도 중요한 기록은 가끔 JSON으로 내보내 두세요.'
+          : '지금은 이 기기(브라우저) 안에만 저장됩니다. 위에서 로그인하면 폰·태블릿이 같은 장부를 자동으로 씁니다.') +
+      '</div></div>';
   }
 
   function itemKindLabel(kind){
@@ -2511,7 +3113,13 @@ function sampleData(today){
         toast(el.getAttribute('data-method') + ' 내역만 보는 중');
         break;
 
-      case 'open-settings': openModal('settings'); break;
+      case 'open-settings': openModal('settings'); renderSyncUI(); break;
+      case 'open-sync': openModal('settings'); renderSyncUI(); break;
+      case 'dismiss-sync-banner': dismissSyncBanner(); break;
+      case 'sync-login': doSyncAuth('login'); break;
+      case 'sync-signup': doSyncAuth('signup'); break;
+      case 'sync-logout': doSyncLogout(); break;
+      case 'sync-now': doSyncNow(); break;
       case 'open-items': openModal('items'); break;
       case 'items-tab': state.modal.itemsTab = el.getAttribute('data-kind'); state.modal.editing = null; renderModal(); break;
       case 'item-edit': state.modal.editing = el.getAttribute('data-key'); renderModal(); break;
@@ -2746,8 +3354,12 @@ function sampleData(today){
       if (rowAction && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); rowAction.click(); }
     });
 
-    document.getElementById('entryForm').addEventListener('submit', submitEntry);
-    document.getElementById('entryCancel').addEventListener('click', function(){
+    document.addEventListener('visibilitychange', function(){
+      if (document.visibilityState === 'visible' && Sync) Sync.autoSync(false);
+    });
+    window.addEventListener('online', function(){ if (Sync) Sync.autoSync(false); });
+
+    document.getElementById('entryForm').addEventListener('submit', submitEntry);    document.getElementById('entryCancel').addEventListener('click', function(){
       resetEntryForm(false);
       toast('수정을 취소했어요');
     });
@@ -2766,6 +3378,8 @@ function sampleData(today){
     bind();
     renderAll();
     setTab('summary');
+    renderSyncUI();
+    if (Sync) Sync.start();
     if (!state.storageOk) toast('이 브라우저에서는 저장이 안 될 수 있어요');
   }
 
