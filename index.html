@@ -21,7 +21,7 @@ html,body{margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 :root{
   --bg:#F2F4F6; --bg-blur:rgba(255,255,255,.86);
-  --card:#FFFFFF; --card-2:#F2F4F6; --card-3:#F7F8FA; --field:#F4F6F8;
+  --card:#FFFFFF; --card-2:#F2F4F6; --card-3:#F7F8FA; --field:#F4F6F8; --seg:#EAEDF1;
   --text:#191F28; --muted:#8B95A1; --sub:#4E5968; --line:#EDF0F3; --card-line:rgba(15,23,42,.03);
   --accent:#3182F6; --accent-2:#1B64DA; --accent-soft:#E8F3FF; --accent-soft-2:rgba(49,130,246,.12);
   --pos:#0CA678; --neg:#F04452;
@@ -34,7 +34,7 @@ html{-webkit-text-size-adjust:100%}
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#0F1115; --bg-blur:rgba(15,17,21,.88);
-    --card:#191C22; --card-2:#22262E; --card-3:#1E2129; --field:#22262E;
+    --card:#191C22; --card-2:#22262E; --card-3:#1E2129; --field:#22262E; --seg:#2C323B;
     --text:#F2F4F6; --muted:#8B95A1; --sub:#B0B8C1; --line:#262B34; --card-line:#20242B;
     --accent:#4E9BFB; --accent-2:#6FB0FF; --accent-soft:#152B45; --accent-soft-2:rgba(78,155,251,.16);
     --pos:#3DD9A4; --neg:#FF6B75;
@@ -104,9 +104,9 @@ h1,h2,h3,p{margin:0}
 .plabel.is-btn span{color:var(--accent);font-weight:700}
 
 /* summary subnav */
-.subnav{display:flex;gap:4px;background:var(--card-2);border-radius:16px;padding:4px}
-.subnav button{flex:1;padding:10px 2px;border-radius:12px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;letter-spacing:-.02em;transition:.16s}
-.subnav button.on{background:var(--card);color:var(--accent-2);font-weight:800;box-shadow:0 1px 4px rgba(15,23,42,.08)}
+.subnav{display:flex;gap:4px;background:var(--card);border-radius:18px;padding:5px;box-shadow:var(--shadow);border:1px solid var(--card-line)}
+.subnav button{flex:1;padding:10px 2px;border-radius:13px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;letter-spacing:-.02em;transition:.16s}
+.subnav button.on{background:var(--seg);color:var(--accent-2);font-weight:800}
 
 /* hero */
 .hero{position:relative;overflow:hidden;border-radius:22px;padding:20px 18px 18px;color:var(--text);background:radial-gradient(130% 110% at 100% 0%,var(--accent-soft) 0%,var(--card) 52%);border:1px solid var(--card-line);box-shadow:var(--shadow)}
@@ -203,8 +203,9 @@ h1,h2,h3,p{margin:0}
 .cal-cell .ci{color:var(--pos)}
 .cal-cell.today{background:var(--accent-soft)}
 .cal-cell.today .cd{color:#fff;background:var(--accent);width:19px;height:19px;line-height:19px;border-radius:50%;font-weight:800}
-.cal-cell.sel{border-color:var(--accent);background:var(--card);box-shadow:inset 0 0 0 2px var(--accent-soft-2)}
+.cal-cell.sel{border-color:var(--accent);background:var(--accent-soft);box-shadow:none}
 .cal-cell.sel .cd{color:var(--accent-2)}
+.cal-cell.today.sel .cd{color:#fff}
 .cdots{display:flex;gap:2px;min-height:3px;line-height:0}
 .cdots .cdot{width:3px;height:3px;border-radius:50%;background:var(--muted);display:inline-block}
 .cdots .cdot.fx{background:#FF8A3D}
@@ -273,7 +274,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .form-grid.is-single{grid-template-columns:1fr}
 .field[hidden]{display:none}
-.seg{display:flex;background:var(--card-2);border-radius:14px;padding:4px;gap:3px}
+.seg{display:flex;background:var(--seg);border-radius:14px;padding:4px;gap:3px}
 .seg button{flex:1;padding:9px 6px;border-radius:11px;font-size:12.5px;font-weight:700;color:var(--muted);transition:.15s}
 .seg button.on{background:var(--card);color:var(--text);font-weight:800;box-shadow:0 1px 4px rgba(15,23,42,.09)}
 .seg button.on.expense{color:var(--neg)}
