@@ -1921,8 +1921,8 @@ function sampleData(today){
   function methodOptions(sel){
     return meta().methods.map(function(m){ return '<option' + (m === sel ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('');
   }
-  function accountOptions(sel, allowEmpty){
-    var out = allowEmpty ? '<option value="">계좌 선택 안 함</option>' : '';
+  function accountOptions(sel, allowEmpty, emptyLabel){
+    var out = allowEmpty ? '<option value="">' + (emptyLabel || '계좌 선택 안 함') + '</option>' : '';
     out += state.data.accounts.map(function(a){
       return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>';
     }).join('');
@@ -2033,10 +2033,10 @@ function sampleData(today){
         '<div class="field" id="emMethodField"' + (hideMethod ? ' hidden' : '') + '><label for="eMethod">결제수단</label>' +
           '<select class="input" id="eMethod">' + methodOptions(e.method) + '</select></div>' +
         '<div class="field"><label for="eAccount" id="emAccountLabel">' + accountLabel + '</label>' +
-          '<select class="input" id="eAccount">' + accountOptions(e.account, true) + '</select></div>' +
+          '<select class="input" id="eAccount">' + accountOptions(e.account, true, isTransfer ? '출금 계좌 선택' : (isIncome ? '입금 계좌 선택 안 함' : '계좌 선택 안 함')) + '</select></div>' +
       '</div>' +
       '<div class="field" id="emToAccountField"' + (isTransfer ? '' : ' hidden') + '><label for="eToAccount">입금 계좌</label>' +
-        '<select class="input" id="eToAccount">' + accountOptions(e.toAccount, true) + '</select></div>' +
+        '<select class="input" id="eToAccount">' + accountOptions(e.toAccount, true, '입금 계좌 선택') + '</select></div>' +
       field('메모', '<input class="input" id="eMemo" maxlength="40" value="' + esc(e.memo || '') + '">') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         '<button type="button" class="btn btn-danger" data-action="delete-entry" data-id="' + esc(e.id) + '">삭제</button>' +
@@ -2688,6 +2688,10 @@ function sampleData(today){
         if (emTo) emTo.hidden = !isTransfer;
         var emAccLabel = document.getElementById('emAccountLabel');
         if (emAccLabel) emAccLabel.textContent = t === 'income' ? '입금 계좌' : '출금 계좌';
+        var accSel = document.getElementById('eAccount');
+        if (accSel && accSel.options && accSel.options.length) {
+          accSel.options[0].textContent = isTransfer ? '출금 계좌 선택' : (t === 'income' ? '입금 계좌 선택 안 함' : '계좌 선택 안 함');
+        }
         var catSel = document.getElementById('eCategory');
         if (catSel) catSel.innerHTML = categoryOptions(catSel.value, t === 'income' ? 'income' : 'expense');
         return;
