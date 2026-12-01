@@ -4466,7 +4466,7 @@ function createSyncEngine(options){
     persist();
     renderAll();
     renderModal();
-    toast('이름을 바꿨어요');
+    toast(newName === key ? '저장했어요' : '이름을 바꿨어요');
   }
 
   function deleteItem(kind, key){
