@@ -729,7 +729,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.14';
+var APP_VERSION = '2.15';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1177,7 +1177,9 @@ function defaultMeta(){
     cardBilling: {},
     cards: {},
     /* 총 자산에 주식 평가금액을 더할지 — 김진현님은 주식계좌를 자산으로 안 잡아서 기본은 제외 */
-    includeStocksInAsset: false
+    includeStocksInAsset: false,
+    /* 가계부 시작 주기('YYYY-MM'). 비우면 첫 기록이 속한 결산 주기로 자동 추론한다 */
+    startCycle: ''
   };
 }
 function catList(meta, type){ return type === 'income' ? meta.incomeCategories : meta.expenseCategories; }
@@ -1481,6 +1483,7 @@ function calCycleGrid(key){
 function calCycleExtras(data, key, todayYmd){
   var r = cycleRange(key);
   var s = startOfDay(r.start), e = startOfDay(r.end);
+  var recur = recurringInCycle(data, key, todayYmd);
   var out = [];
   function push(kind, item, amount, date, extra){
     var amt = Math.round(Number(amount) || 0);
@@ -1495,11 +1498,11 @@ function calCycleExtras(data, key, todayYmd){
     if (extra) Object.keys(extra).forEach(function(k){ line[k] = extra[k]; });
     out.push(line);
   }
-  ((data && data.fixed) || []).forEach(function(f){
+  (recur ? (data && data.fixed) || [] : []).forEach(function(f){
     if (!f || f.active === false) return;
     push('fixed', f, f.amount, dueDateInCycle(f.day || CYCLE_START_DAY, key));
   });
-  ((data && data.subs) || []).forEach(function(sb){
+  (recur ? (data && data.subs) || [] : []).forEach(function(sb){
     if (!sb || sb.active === false) return;
     push('sub', sb, sb.amount, dueDateInCycle(sb.day || CYCLE_START_DAY, key));
   });
@@ -1521,11 +1524,58 @@ function calCycleExtraByDay(data, key, todayYmd){
   return groupExtraByDay(calCycleExtras(data, key, todayYmd));
 }
 
-function computeCycle(key, data, today){
+/* ---------- 가계부 시작 주기 ----------
+   2026-12 결산부터 쓰기 시작한 가계부라면, 그 앞 달(2026-01~11)은 가계부가 없던 시기다.
+   그런 달에 고정지출·구독이 자동으로 얹히면 연간 결산이 부풀려지므로,
+   시작 주기보다 앞선 주기와 (연간 결산처럼 미리 볼 때) 아직 시작하지 않은 주기는 빼고 센다.
+   사용자가 그 달에 직접 넣은 내역이나 할부 회차가 있으면 가계부가 있던 기간으로 보고 그대로 센다. */
+
+/* 시작 주기 = data.meta.startCycle(직접 지정) 또는 첫 기록(내역·잔액 수정)이 속한 결산 주기.
+   기록이 하나도 없으면 지금 진행 중인 결산 주기. */
+function inferStartCycle(data, today){
+  var t = startOfDay(today || new Date());
+  var earliest = '';
+  function look(dateStr){
+    var d = dateFromYmd(dateStr);
+    if (!d) return;
+    var s = ymd(d);
+    if (!earliest || s < earliest) earliest = s;
+  }
+  ((data && data.entries) || []).forEach(function(e){ if (e) look(e.date); });
+  ((data && data.adjusts) || []).forEach(function(a){ if (a) look(a.date); });
+  if (!earliest) return cycleKeyForDate(t);
+  return cycleKeyForDate(dateFromYmd(earliest));
+}
+function isCycleKey(key){ return typeof key === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(key); }
+function ledgerStartCycle(data, today){
+  var m = (data && data.meta) || {};
+  if (isCycleKey(m.startCycle)) return m.startCycle;
+  return inferStartCycle(data, today);
+}
+/* 이 결산 주기에 고정지출·구독을 잡을 수 있는지.
+   opts.noFuture 를 주면(연간 결산) 아직 시작일이 오지 않은 미래 주기도 빼고 본다. */
+function recurringInCycle(data, key, today, opts){
+  opts = opts || {};
+  if (!data || typeof data !== 'object') return true;
+  var raw = today || new Date();
+  if (typeof raw === 'string') raw = dateFromYmd(raw) || new Date();
+  var t = startOfDay(raw);
+  var beforeStart = key < ledgerStartCycle(data, t);
+  var notStarted = startOfDay(cycleRange(key).start).getTime() > t.getTime();
+  if (!beforeStart && !(opts.noFuture && notStarted)) return true;
+  /* 그 주기에 직접 넣은 기록이 있으면 가계부가 있던 기간으로 본다 */
+  if (entriesInCycle(data, key).length) return true;
+  return ((data && data.installments) || []).some(function(i){
+    return i && i.active !== false && !!instCycleDate(i, key);
+  });
+}
+
+function computeCycle(key, data, today, opts){
   var meta = data.meta || defaultMeta();
   var range = cycleRange(key);
   var t = startOfDay(today || new Date());
   var entries = entriesInCycle(data, key);
+  var recur = recurringInCycle(data, key, t, opts);
 
   var income = 0, variable = 0, saving = 0, dateTotal = 0, dateCount = 0, transferTotal = 0, transferCount = 0;
   var cats = {};
@@ -1542,7 +1592,7 @@ function computeCycle(key, data, today){
     addCat(normCategory(meta, e.category, 'expense'), amt);
   });
 
-  var fixedItems = (data.fixed || []).filter(function(f){ return f.active !== false; });
+  var fixedItems = recur ? (data.fixed || []).filter(function(f){ return f.active !== false; }) : [];
   var fixedTotal = 0;
   fixedItems.forEach(function(f){
     var amt = Number(f.amount) || 0;
@@ -1552,7 +1602,7 @@ function computeCycle(key, data, today){
     addCat(normCategory(meta, f.category, 'expense'), amt);
   });
 
-  var subItems = (data.subs || []).filter(function(s){ return s.active !== false; });
+  var subItems = recur ? (data.subs || []).filter(function(s){ return s.active !== false; }) : [];
   var subTotal = 0;
   subItems.forEach(function(s){
     var amt = Number(s.amount) || 0;
@@ -1582,6 +1632,7 @@ function computeCycle(key, data, today){
   return {
     key: key, range: range, today: t,
     entries: entries,
+    recurring: recur,
     expenseEntries: entries.filter(function(e){ return e.type === 'expense' && !isInstEntry(e); }),
     instEntries: instEntries,
     incomeEntries: entries.filter(function(e){ return e.type === 'income'; }),
@@ -1616,9 +1667,10 @@ function weeksOfCycle(key){
   }
   return out;
 }
-function weekStats(week, data, key){
+function weekStats(week, data, key, today, opts){
   var s = startOfDay(week.start), e = startOfDay(week.end);
   var variable = 0, income = 0, fixed = 0, sub = 0, installment = 0;
+  var recur = recurringInCycle(data, key, today, opts);
   var lines = [];
   function inWeek(d){ return d && d.getTime() >= s.getTime() && d.getTime() <= e.getTime(); }
   (data.entries || []).forEach(function(en){
@@ -1629,9 +1681,9 @@ function weekStats(week, data, key){
     if (en.type === 'transfer') { lines.push({ kind:'transfer', name: en.memo || transferLabel(en, data), amount: amt, date: d }); return; }
     if (en.type === 'income') { income += amt; lines.push({ kind:'income', name: en.memo || en.category, amount: amt, date: d }); return; }
     variable += amt;
-    lines.push({ kind:'expense', name: en.memo || en.category, amount: amt, date: d });
+    lines.push({ kind:'expense', name: en.memo || en.category, category: en.category || '', method: en.method || '', amount: amt, date: d });
   });
-  (data.fixed || []).forEach(function(f){
+  (recur ? (data.fixed || []) : []).forEach(function(f){
     if (f.active === false) return;
     var d = dueDateInCycle(f.day || CYCLE_START_DAY, key);
     if (!inWeek(d)) return;
@@ -1639,7 +1691,7 @@ function weekStats(week, data, key){
     fixed += amt;
     lines.push({ kind:'fixed', name: f.name, amount: amt, date: d });
   });
-  (data.subs || []).forEach(function(sb){
+  (recur ? (data.subs || []) : []).forEach(function(sb){
     if (sb.active === false) return;
     var d = dueDateInCycle(sb.day || CYCLE_START_DAY, key);
     if (!inWeek(d)) return;
@@ -1663,13 +1715,38 @@ function weekStats(week, data, key){
     lines: lines
   };
 }
-function weeklyStats(key, data){
-  return weeksOfCycle(key).map(function(w){ return weekStats(w, data, key); });
+function weeklyStats(key, data, today, opts){
+  return weeksOfCycle(key).map(function(w){ return weekStats(w, data, key, today, opts); });
+}
+
+/* ---------- 주별 결산 보기: 순수 지출만 / 정기 포함(전체) ----------
+   '순수 지출만'은 사용자가 그날그날 실제로 쓴 변동 지출만 남긴다 — 이체·수입·고정지출·구독·할부는 물론
+   저축/투자와 카드대금 같은 저축·결제성 지출도 빼서 '정말 쓴 돈'만 보여 준다. */
+function isSavingOrCardPay(meta, category){
+  var k = String(category == null ? '' : category);
+  if (!k) return false;
+  if (meta && meta.savingCategory && k === meta.savingCategory) return true;
+  return /카드\s*대금|카드결제|카드청구|카드값/.test(k);
+}
+function weekPureLines(w, data){
+  var meta = (data && data.meta) || defaultMeta();
+  return (w.lines || []).filter(function(l){
+    if (l.kind !== 'expense') return false;
+    return !isSavingOrCardPay(meta, l.category);
+  });
+}
+/* 보기 모드에 따른 한 주의 숫자·내역. mode 는 'pure'(기본) 또는 'all' */
+function weekSpend(w, data, mode){
+  if (mode === 'all') return { total: w.total, count: w.count, lines: w.lines, variable: w.variable };
+  var lines = weekPureLines(w, data);
+  var total = lines.reduce(function(s, l){ return s + (Number(l.amount) || 0); }, 0);
+  return { total: total, count: lines.length, lines: lines, variable: total };
 }
 
 /* ---------- by payment method ---------- */
-function methodBreakdown(data, key){
+function methodBreakdown(data, key, today, opts){
   var map = {};
+  var recur = recurringInCycle(data, key, today, opts);
   function ensure(m){
     if (!map[m]) map[m] = { method: m, variable:0, fixed:0, sub:0, installment:0, total:0, count:0 };
     return map[m];
@@ -1680,13 +1757,13 @@ function methodBreakdown(data, key){
     var amt = Number(e.amount) || 0;
     o.variable += amt; o.total += amt; o.count++;
   });
-  (data.fixed || []).forEach(function(f){
+  (recur ? (data.fixed || []) : []).forEach(function(f){
     if (f.active === false) return;
     var o = ensure(f.method || '기타');
     var amt = Number(f.amount) || 0;
     o.fixed += amt; o.total += amt;
   });
-  (data.subs || []).forEach(function(s){
+  (recur ? (data.subs || []) : []).forEach(function(s){
     if (s.active === false) return;
     var o = ensure(s.method || '기타');
     var amt = Number(s.amount) || 0;
@@ -2085,8 +2162,10 @@ function yearStats(year, data, today){
   var months = [], cats = {};
   var income = 0, expense = 0, variable = 0, fixed = 0, sub = 0, installment = 0;
   var saving = 0, dateTotal = 0, dateCount = 0, entryCount = 0;
+  /* 가계부 시작 전 달과 아직 시작하지 않은 달은 고정지출·구독을 미리 얹지 않는다 */
+  var startCycle = ledgerStartCycle(data, t);
   yearCycleKeys(year).forEach(function(key){
-    var c = computeCycle(key, data, t);
+    var c = computeCycle(key, data, t, { noFuture: true });
     income += c.income; expense += c.totalExpense;
     variable += c.variable; fixed += c.fixed; sub += c.sub; installment += c.installment;
     saving += c.saving; dateTotal += c.dateTotal; dateCount += c.dateCount;
@@ -2096,7 +2175,8 @@ function yearStats(year, data, today){
       key: key, month: parseYm(key).m, label: parseYm(key).m + '월', range: c.range,
       income: c.income, expense: c.totalExpense, balance: c.balance,
       variable: c.variable, fixed: c.fixed, sub: c.sub, installment: c.installment,
-      count: c.expenseEntries.length
+      count: c.expenseEntries.length,
+      beforeStart: key < startCycle, recurring: c.recurring
     });
   });
   var byCategory = Object.keys(cats).map(function(k){
@@ -2109,8 +2189,11 @@ function yearStats(year, data, today){
   var active = months.filter(function(m){ return m.income > 0 || m.expense > 0; });
   var top = null;
   months.forEach(function(m){ if (m.expense > 0 && (!top || m.expense > top.expense)) top = m; });
+  var skipped = months.filter(function(m){ return !m.recurring; });
   return {
     year: year, months: months, activeMonths: active.length, entryCount: entryCount,
+    startCycle: startCycle, skippedMonths: skipped.length,
+    skippedLabels: skipped.map(function(m){ return m.label; }),
     income: income, expense: expense, balance: income - expense,
     variable: variable, fixed: fixed, sub: sub, installment: installment,
     saving: saving, realExpense: expense - saving,
@@ -2166,6 +2249,8 @@ function normalizeData(raw){
     d.meta.dateCategory = m.dateCategory === null ? null : (m.dateCategory || '데이트');
     d.meta.savingCategory = m.savingCategory === null ? null : (m.savingCategory || '저축/투자');
     d.meta.includeStocksInAsset = m.includeStocksInAsset === true;
+    /* 가계부 시작 주기 — 비었거나 형식이 틀리면 자동(첫 기록 기준)으로 둔다 */
+    d.meta.startCycle = (typeof m.startCycle === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m.startCycle)) ? m.startCycle : '';
     if (m.cardBilling && typeof m.cardBilling === 'object'){
       d.meta.cardBilling = {};
       Object.keys(m.cardBilling).forEach(function(k){
@@ -2827,6 +2912,8 @@ function createSyncEngine(options){
     tab: 'entries',
     sumView: 'summary',
     cardMode: 'cycle',
+    /* 주별 결산 보기 — 기본은 '순수 지출만'(고정·구독·할부·이체·수입·저축/카드대금 제외) */
+    weeklyMode: 'pure',
     entryType: 'expense',
     entryCategory: '',
     entryFilter: { mode:'all', method:'' },
@@ -3316,43 +3403,64 @@ function createSyncEngine(options){
   }
 
   /* ================= weekly ================= */
+  function weeklyModeSeg(){
+    var mode = state.weeklyMode === 'all' ? 'all' : 'pure';
+    return '<div class="seg card-seg">' +
+      '<button data-action="weekly-mode" data-mode="pure" class="' + (mode === 'pure' ? 'on' : '') + '">순수 지출만</button>' +
+      '<button data-action="weekly-mode" data-mode="all" class="' + (mode === 'all' ? 'on' : '') + '">정기 포함(전체)</button>' +
+    '</div>';
+  }
+
   function weeklyView(c){
-    var weeks = weeklyStats(c.key, state.data);
+    var mode = state.weeklyMode === 'all' ? 'all' : 'pure';
+    var weeks = weeklyStats(c.key, state.data, today()).map(function(w){
+      return { w: w, sp: weekSpend(w, state.data, mode) };
+    });
     var max = 1;
-    weeks.forEach(function(w){ if (w.total > max) max = w.total; });
-    var avg = weeks.length ? Math.round(c.totalExpense / weeks.length) : 0;
+    weeks.forEach(function(x){ if (x.sp.total > max) max = x.sp.total; });
+    var allTotal = weeks.reduce(function(s, x){ return s + x.sp.total; }, 0);
+    var avg = weeks.length ? Math.round(allTotal / weeks.length) : 0;
     var biggest = null;
-    weeks.forEach(function(w){ if (!biggest || w.total > biggest.total) biggest = w; });
+    weeks.forEach(function(x){ if (!biggest || x.sp.total > biggest.sp.total) biggest = x; });
     var t = todayStart();
+    var pure = mode !== 'all';
 
     var head = '<div class="mini-hero">' +
-      '<div><div class="mh-k">주 평균 지출</div><div class="mh-v num">' + won(avg) + '<small>원</small></div>' +
-        '<div class="hint" style="margin-top:4px">' + weeks.length + '주 기준 · 변동+정기 포함</div></div>' +
-      '<div class="mh-side">가장 많이 쓴 주<br><b style="color:var(--text)">' + (biggest ? biggest.index + '주차 ' + won(biggest.total) + '원' : '-') + '</b></div>' +
+      '<div><div class="mh-k">' + (pure ? '주 평균 순수 지출' : '주 평균 지출') + '</div><div class="mh-v num">' + won(avg) + '<small>원</small></div>' +
+        '<div class="hint" style="margin-top:4px">' + weeks.length + '주 기준 · ' + (pure ? '고정·구독·할부 빼고 쓴 돈만' : '변동+정기 포함') + '</div></div>' +
+      '<div class="mh-side">가장 많이 쓴 주<br><b style="color:var(--text)">' + (biggest && biggest.sp.total > 0 ? biggest.w.index + '주차 ' + won(biggest.sp.total) + '원' : '-') + '</b></div>' +
     '</div>';
 
-    var cards = weeks.map(function(w, i){
+    var cards = weeks.map(function(x, i){
+      var w = x.w, sp = x.sp;
       var open = state.openWeek === i;
       var isThisWeek = t.getTime() >= w.start.getTime() && t.getTime() <= w.end.getTime();
+      var mini = pure
+        ? '<div class="week-mini"><span>순수 지출 ' + won(sp.total) + '</span><span>' + sp.count + '건</span></div>'
+        : '<div class="week-mini"><span>변동 ' + won(w.variable) + '</span><span>고정 ' + won(w.fixed) + '</span>' +
+            '<span>구독 ' + won(w.sub) + '</span><span>할부 ' + won(w.installment) + '</span>' +
+            (w.income ? '<span style="color:var(--pos)">수입 +' + won(w.income) + '</span>' : '') + '</div>';
       return '<div class="week" data-action="week-toggle" data-week="' + i + '" role="button" tabindex="0">' +
         '<div class="week-head"><div><div class="week-title">' + w.index + '주차' + (isThisWeek ? ' <span class="badge">이번 주</span>' : '') + '</div>' +
           '<div class="week-sub">' + fmtMd(w.start) + ' ~ ' + fmtMd(w.end) + '</div></div>' +
-          '<div><div class="week-amt num">' + wonUnit(w.total) + '</div><div class="week-sub" style="text-align:right">' + w.count + '건</div></div></div>' +
-        '<div class="week-bar"><i style="width:' + Math.max(2, Math.round(w.total / max * 100)) + '%"></i></div>' +
-        '<div class="week-mini"><span>변동 ' + won(w.variable) + '</span><span>고정 ' + won(w.fixed) + '</span>' +
-          '<span>구독 ' + won(w.sub) + '</span><span>할부 ' + won(w.installment) + '</span>' +
-          (w.income ? '<span style="color:var(--pos)">수입 +' + won(w.income) + '</span>' : '') + '</div>' +
-        (open ? weekDetail(w) : '') +
+          '<div><div class="week-amt num">' + wonUnit(sp.total) + '</div><div class="week-sub" style="text-align:right">' + sp.count + '건</div></div></div>' +
+        '<div class="week-bar"><i style="width:' + (sp.total > 0 ? Math.max(2, Math.round(sp.total / max * 100)) : 0) + '%"></i></div>' +
+        mini +
+        (open ? weekDetail(w, sp, mode) : '') +
       '</div>';
     }).join('');
 
-    return head + '<div class="card"><div class="card-h"><h2>주별 결산</h2><span class="sub">결산 시작일부터 7일씩</span></div>' +
-      '<div class="hint" style="margin-bottom:10px">주차를 누르면 그 주의 내역과 정기 결제를 볼 수 있어요.</div>' + cards + '</div>';
+    return weeklyModeSeg() + head + '<div class="card"><div class="card-h"><h2>주별 결산</h2><span class="sub">결산 시작일부터 7일씩</span></div>' +
+      '<div class="hint" style="margin-bottom:10px">' + (pure
+        ? '순수 지출만 보기 — 카드대금·저축·고정지출·구독·할부·이체·수입을 빼고 <b>실제로 쓴 돈</b>만 모았어요. <b>정기 포함(전체)</b>로 바꾸면 정기 결제까지 모두 더합니다.'
+        : '정기 포함(전체) — 변동지출 + 고정지출 + 구독 + 할부를 모두 더한 금액입니다.') +
+      '<br>주차를 누르면 그 주의 내역을 볼 수 있어요.</div>' + cards + '</div>';
   }
 
-  function weekDetail(w){
-    if (!w.lines.length) return '<div class="week-detail"><div class="hint">이 주에는 기록이 없어요.</div></div>';
-    var rows = w.lines.map(function(l){
+  function weekDetail(w, sp, mode){
+    var shown = sp || { lines: w.lines };
+    if (!shown.lines.length) return '<div class="week-detail"><div class="hint">' + (mode === 'all' ? '이 주에는 기록이 없어요.' : '이 주에는 쓴 내역이 없어요. (정기 결제·이체·수입은 빼고 봅니다)') + '</div></div>';
+    var rows = shown.lines.map(function(l){
       var isTr = l.kind === 'transfer';
       var sign = isTr ? '⇄ ' : l.kind === 'income' ? '+' : '−';
       var cls = l.kind === 'income' ? ' pos' : (isTr ? ' transfer' : '');
@@ -3439,7 +3547,7 @@ function createSyncEngine(options){
   }
 
   function cardCycleView(c){
-    var rows = methodBreakdown(state.data, c.key);
+    var rows = methodBreakdown(state.data, c.key, today());
     var grand = rows.reduce(function(s, r){ return s + r.total; }, 0);
     if (!rows.length) {
       return '<div class="card"><div class="card-h"><h2>카드별 결산</h2></div>' +
@@ -3760,8 +3868,9 @@ function createSyncEngine(options){
     var rows = s.months.map(function(m){
       var iw = Math.round(m.income / maxV * 100), ew = Math.round(m.expense / maxV * 100);
       var empty = !m.income && !m.expense;
+      var tag = m.recurring ? '' : ' <span class="badge grey">' + (m.beforeStart ? '가계부 전' : '아직 시작 전') + '</span>';
       return '<div class="mrow' + (empty ? ' is-empty' : '') + '">' +
-        '<div class="mrow-k">' + m.label + '</div>' +
+        '<div class="mrow-k">' + m.label + tag + '</div>' +
         '<div class="mrow-bars"><i class="in" style="width:' + iw + '%"></i><i class="out" style="width:' + ew + '%"></i></div>' +
         '<div class="mrow-v num"><b>' + (m.expense ? '−' + won(m.expense) : '—') + '</b><small>' + (m.income ? '+' + won(m.income) : '') + '</small></div>' +
       '</div>';
@@ -3772,6 +3881,10 @@ function createSyncEngine(options){
       '<div class="mrows">' + rows + '</div>' +
       '<div class="kv total"><span class="k">연간 총지출</span><span class="v num">' + wonUnit(s.expense) + '</span></div>' +
       '<div class="hint" style="margin-top:8px">결산 월은 매월 15일부터 다음 달 14일까지라 1월 결산이 전년 12월 중순부터 시작됩니다.</div>' +
+      (s.skippedMonths
+        ? '<div class="hint" style="margin-top:8px">가계부 시작 주기 <b>' + fmtDot(s.startCycle) + '</b>보다 앞선 달과 아직 시작하지 않은 달 <b>' + s.skippedMonths + '개월</b>은 ' +
+          '<b>고정지출·구독을 넣지 않고</b> 계산했어요. 시작 주기는 <b>설정 ⚙</b>에서 바꿀 수 있습니다.</div>'
+        : '') +
     '</div>';
 
     var catRows = s.byCategory.length
@@ -4780,10 +4893,43 @@ function createSyncEngine(options){
       '<div class="sheet-divider"></div><button type="submit" class="btn btn-primary btn-block">저장</button></form>';
   }
 
+  /* 설정 › 가계부 시작 주기 — 이 주기 앞 달에는 고정지출·구독을 앉히지 않는다 */
+  function startCycleManual(){ return !!(state.data.meta && state.data.meta.startCycle); }
+  function startCycleHintText(){
+    var auto = inferStartCycle(state.data, today());
+    var cur = ledgerStartCycle(state.data, today());
+    var manual = startCycleManual();
+    return '지금은 <b>' + fmtDot(cur) + '</b> 결산부터 계산합니다' + (manual ? ' (직접 지정)' : ' (첫 기록 기준 자동)') + '. ' +
+      '이보다 앞선 달과 아직 시작하지 않은 달은 연간 결산·결산에서 <b>고정지출·구독을 넣지 않아요</b>.' +
+      (manual ? ' 자동으로 되돌리면 <b>' + fmtDot(auto) + '</b>부터입니다.' : '');
+  }
+  function startCycleOptions(){
+    var auto = inferStartCycle(state.data, today());
+    var cur = ledgerStartCycle(state.data, today());
+    var manual = startCycleManual();
+    var y = today().getFullYear();
+    var out = '<option value=""' + (manual ? '' : ' selected') + '>자동 (첫 기록 기준 · ' + fmtDot(auto) + ')</option>';
+    for (var i = y - 4; i <= y + 2; i++){
+      for (var m = 1; m <= 12; m++){
+        var k = ymKey(i, m);
+        out += '<option value="' + k + '"' + (manual && cur === k ? ' selected' : '') + '>' + fmtDot(k) + ' 결산</option>';
+      }
+    }
+    return out;
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
     return '<div class="stack-sm">' + syncCardHtml() +
+      '<div class="card" style="padding:12px">' +
+        '<div class="sc-h"><div class="sc-t">🗓️ 가계부 시작 주기</div></div>' +
+        '<form id="sheetForm" autocomplete="off" novalidate>' +
+          '<div class="field"><label for="setStartCycle">이 주기부터 가계부를 쓴 것으로 봅니다</label>' +
+            '<select class="input" id="setStartCycle">' + startCycleOptions() + '</select>' +
+            '<div class="hint">' + startCycleHintText() + '</div></div>' +
+          '<button type="submit" class="btn btn-soft btn-block">시작 주기 저장</button>' +
+        '</form></div>' +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="open-items"><span class="si-ico">🏷️</span><span>항목 설정<span class="si-sub">분류 · 카드(신용·체크)/결제수단 · 계좌 추가·이름 변경·삭제</span></span></button>' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
@@ -5173,6 +5319,14 @@ function createSyncEngine(options){
         state.data.stocks.push(sp);
         toast('종목을 추가했어요');
       }
+    } else if (m.type === 'settings') {
+      var scEl = g('setStartCycle');
+      var scVal = scEl ? String(scEl.value || '') : '';
+      if (!state.data.meta) state.data.meta = defaultMeta();
+      state.data.meta.startCycle = isCycleKey(scVal) ? scVal : '';
+      toast(scVal
+        ? '가계부 시작 주기를 ' + fmtDot(scVal) + ' 결산으로 저장했어요'
+        : '가계부 시작 주기를 자동(첫 기록 기준)으로 저장했어요');
     } else if (m.type === 'cardBilling') {
       var cbMethods = m.method ? [m.method] : methodList(state.data);
       cbMethods.forEach(function(mm, idx){
@@ -5471,6 +5625,7 @@ function createSyncEngine(options){
       case 'year-next': state.year = (Math.round(Number(state.year) || 0) || today().getFullYear()) + 1; renderSummary(); break;
       case 'year-now': state.year = today().getFullYear(); renderSummary(); break;
       case 'card-mode': state.cardMode = el.getAttribute('data-mode') === 'billing' ? 'billing' : 'cycle'; renderSummary(); break;
+      case 'weekly-mode': state.weeklyMode = el.getAttribute('data-mode') === 'all' ? 'all' : 'pure'; state.openWeek = null; renderSummary(); break;
       case 'card-billing': {
         var exAll = state.modal && state.modal.type === 'items' ? { returnTo:'items' } : null;
         openModal('cardBilling', null, exAll);
