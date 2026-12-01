@@ -670,7 +670,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.10';
+var APP_VERSION = '2.11';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2940,13 +2940,18 @@ function createSyncEngine(options){
       : '';
     var debitNote = rep.debits.length
       ? '<div class="hint" style="margin-top:10px"><b>체크카드</b>는 다음 달 청구가 아니라 결제할 때 연결 계좌에서 바로 빠져나갑니다.' +
-        rep.debits.map(function(d){ return '<br>· ' + esc(d.method) + ' ' + wonUnit(d.total) + (d.count ? ' · ' + d.count + '건' : ''); }).join('') + '</div>'
+        rep.debits.map(function(d){
+          return '<br>· ' + esc(d.method) + ' ' + wonUnit(d.total) + (d.count ? ' · ' + d.count + '건' : '') +
+            ' <button class="icon-btn xs" data-action="card-settings" data-method="' + esc(d.method) + '" aria-label="카드 설정" title="카드 설정" style="display:inline-grid;vertical-align:middle;margin-left:4px">⚙</button>';
+        }).join('') + '</div>'
       : '';
     if (!cards.length){
       return head + '<div class="empty"><div class="e-ico">💳</div><div class="e-t">카드 청구 예정액이 없어요</div>' +
         '<div class="e-s">카드로 쓴 내역이나 카드로 결제하는 고정·구독·할부가 있으면 여기에 나옵니다.</div></div>' +
         debitNote + otherNote +
-        '<button class="btn btn-soft btn-block" data-action="card-billing" style="margin-top:12px">카드 이용기간 설정</button></div>';
+        '<div class="btn-row" style="margin-top:12px">' +
+          '<button class="btn btn-soft" data-action="card-billing">카드 이용기간 설정</button>' +
+          '<button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
     }
     var cardsHtml = cards.map(function(r){
       var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
@@ -2964,13 +2969,18 @@ function createSyncEngine(options){
         (settleName ? '<div class="mcard-pay">결제계좌 <b>' + esc(settleName) + '</b></div>' : '') +
         '<div class="mcard-bar">' + (segs || '<i style="width:100%;background:var(--card-2)"></i>') + '</div>' +
         '<div class="mlegend">' + legend + '<span style="margin-left:auto">' + share + '%</span></div>' +
-        '<button class="btn btn-sm btn-soft" data-action="card-billing-one" data-method="' + esc(r.method) + '" style="margin-top:9px;width:100%">' +
-          '이용기간 ' + esc(r.windowLabel) + ' · ' + esc(r.billingLabel) + '</button>' +
+        '<div class="btn-row" style="margin-top:9px">' +
+          '<button class="btn btn-sm btn-soft" data-action="card-billing-one" data-method="' + esc(r.method) + '" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+            '이용기간 ' + esc(r.windowLabel) + ' · ' + esc(r.billingLabel) + '</button>' +
+          '<button class="btn btn-sm btn-soft" data-action="card-settings" data-method="' + esc(r.method) + '" style="flex:none" aria-label="카드 설정" title="카드 설정">⚙</button>' +
+        '</div>' +
       '</div>';
     }).join('');
     return head + cardsHtml + debitNote + otherNote +
-      '<button class="btn btn-soft btn-block" data-action="card-billing" style="margin-top:12px">카드 이용기간 설정</button>' +
-      '<div class="hint" style="margin-top:8px">카드 이름을 누르면 그 카드 내역만 모아 봅니다. 이용기간을 누르면 청구 기준일을 바꿀 수 있습니다.</div></div>';
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn btn-soft" data-action="card-billing">카드 이용기간 설정</button>' +
+        '<button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div>' +
+      '<div class="hint" style="margin-top:8px">카드 이름을 누르면 그 카드 내역만 모아 봅니다. <b>⚙ 카드 설정</b>을 누르면 카드 유형·결제계좌·이용기간을 한 번에 바꿀 수 있습니다.</div></div>';
   }
 
   function cardCycleView(c){
@@ -2979,7 +2989,8 @@ function createSyncEngine(options){
     if (!rows.length) {
       return '<div class="card"><div class="card-h"><h2>카드별 결산</h2></div>' +
         '<div class="empty"><div class="e-ico">💳</div><div class="e-t">이 결산 기간 지출이 없어요</div>' +
-        '<div class="e-s">지출을 기록하면 카드·결제수단별로 자동으로 나눠 보여드립니다.</div></div></div>';
+        '<div class="e-s">지출을 기록하면 카드·결제수단별로 자동으로 나눠 보여드립니다.</div></div>' +
+        '<div class="btn-row" style="margin-top:12px"><button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
     }
     var cards = rows.map(function(r){
       var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
@@ -2991,8 +3002,11 @@ function createSyncEngine(options){
         return '<span><i class="dot" style="background:' + COMP_COLORS[k] + '"></i>' + COMP_LABELS[k] + ' ' + won(r[k]) + '</span>';
       }).join('');
       var payName = isDebitCard(state.data, r.method) ? '' : accountName(cardSettleAccount(state.data, r.method));
+      var gear = isBankMethod(r.method) ? '' :
+        '<button class="icon-btn xs" data-action="card-settings" data-method="' + esc(r.method) + '" aria-label="카드 설정" title="카드 설정">⚙</button>';
       return '<div class="mcard" data-action="filter-method" data-method="' + esc(r.method) + '">' +
-        '<div class="mcard-top"><span class="mcard-name">' + (isDebitCard(state.data, r.method) ? '<span class="badge debit">체크</span> ' : '') + esc(r.method) + '</span><span class="mcard-total num">' + wonUnit(r.total) + '</span></div>' +
+        '<div class="mcard-top"><span class="mcard-name">' + (isDebitCard(state.data, r.method) ? '<span class="badge debit">체크</span> ' : '') + esc(r.method) + '</span>' +
+          '<span style="display:flex;align-items:center;gap:6px;flex:none">' + gear + '<span class="mcard-total num">' + wonUnit(r.total) + '</span></span></div>' +
         (payName ? '<div class="mcard-pay">결제계좌 <b>' + esc(payName) + '</b></div>' : '') +
         '<div class="mcard-bar">' + (segs || '<i style="width:100%;background:var(--card-2)"></i>') + '</div>' +
         '<div class="mlegend">' + legend + '<span style="margin-left:auto">' + share + '%</span></div>' +
@@ -3000,7 +3014,8 @@ function createSyncEngine(options){
     }).join('');
 
     return '<div class="card"><div class="card-h"><h2>카드별 결산</h2><span class="sub">합계 ' + wonUnit(grand) + '</span></div>' +
-      '<div class="hint">급여일 결산(' + c.range.label + ') 안에서 그 카드·수단으로 잡힌 금액(변동+고정+구독+할부)입니다. 누르면 해당 내역만 모아 봅니다.</div>' + cards + '</div>';
+      '<div class="hint">급여일 결산(' + c.range.label + ') 안에서 그 카드·수단으로 잡힌 금액(변동+고정+구독+할부)입니다. 누르면 해당 내역만 모아 봅니다. 카드의 ⚙ 버튼은 카드 설정을 엽니다.</div>' + cards +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
   }
 
   /* ================= account view ================= */
@@ -3993,6 +4008,65 @@ function createSyncEngine(options){
       '<div class="sheet-divider"></div><button type="submit" class="btn btn-primary btn-block">잔액 맞추기</button></form>';
   }
 
+  /* ---------- 카드 설정 팝업 ----------
+     카드 한 장의 이름·유형·결제계좌(체크는 연결 계좌)·이용기간을 한 화면에서 고친다.
+     저장 구조는 항목 설정과 같은 meta.cards / meta.cardBilling 을 그대로 쓴다. */
+  function cardSettingMethods(){
+    return methodList(state.data).filter(function(m){ return !isBankMethod(m); });
+  }
+  /* 이 카드가 지금 결산(급여일 결제일)에 청구되는 이용기간을 안내 문구로 */
+  function cardSettingPayHtml(startDay){
+    var sd = Math.max(0, Math.min(31, Math.round(Number(startDay) || 0)));
+    var key = state.cycle || cycleKeyForDate(today());
+    var pay = cyclePayDate(key);
+    if (!sd){
+      return '결제일 <b>' + fmtDateShort(pay) + '</b> (급여일 결산 · 매월 15일, 주말이면 직전 금요일)<br>' +
+        '이용기간을 <b>결산 주기 그대로</b>로 두면 급여일 결산 기간에 쓴 금액이 이 날 한 번에 청구되는 것으로 계산합니다.';
+    }
+    var win = cardBillingWindow(sd, pay);
+    return '결제일 <b>' + fmtDateShort(pay) + '</b> (급여일 결산 기준) · 이번 청구 이용기간 <b>' + win.label + '</b><br>' +
+      cardBillingLabel(sd) + ' 사용분이 이 날 청구되는 것으로 계산합니다.';
+  }
+  function cardSettingForm(method){
+    var cards = cardSettingMethods();
+    var key = method && cards.indexOf(method) >= 0 ? method : (cards[0] || '');
+    if (!key) return '<div class="hint">카드·결제수단이 없어요. <b>항목 설정 › 카드·결제수단</b>에서 카드를 먼저 추가해 주세요.</div>';
+    var cm = cardMetaOf(state.data, key);
+    var debit = cm.type === 'debit';
+    var startDay = cardBillingStart(state.data, key);
+    var cardOpts = cards.map(function(m){
+      var c = cardMetaOf(state.data, m);
+      return '<option value="' + esc(m) + '"' + (m === key ? ' selected' : '') + '>' + esc(m) +
+        (c.type === 'debit' ? ' · 체크' : ' · 신용') + '</option>';
+    }).join('');
+    var accOpts = '<option value="">' + (debit ? '연결 계좌 선택' : '결제계좌 선택 안 함') + '</option>' +
+      state.data.accounts.map(function(a){
+        return '<option value="' + esc(a.id) + '"' + (a.id === cm.account ? ' selected' : '') + '>' + esc(a.name) + '</option>';
+      }).join('');
+    var dayOpts = '<option value="0"' + (startDay === 0 ? ' selected' : '') + '>결산 주기 그대로 (급여일 기준)</option>';
+    for (var d = 1; d <= 31; d++){
+      dayOpts += '<option value="' + d + '"' + (startDay === d ? ' selected' : '') + '>' + cardBillingLabel(d) + '</option>';
+    }
+    return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
+      field('카드', '<select class="input" id="csCard">' + cardOpts + '</select>', '다른 카드를 고르면 그 카드 설정으로 바로 바뀝니다.') +
+      field('카드 이름', '<input class="input" id="csName" maxlength="16" value="' + esc(key) + '">') +
+      field('카드 유형', '<select class="input" id="csType">' +
+        '<option value="credit"' + (debit ? '' : ' selected') + '>신용카드</option>' +
+        '<option value="debit"' + (debit ? ' selected' : '') + '>체크카드</option></select>',
+        '신용카드는 결제일에 결제계좌에서, 체크카드는 쓸 때 연결 계좌에서 바로 빠져나갑니다.') +
+      '<div class="field" id="csAccField"><label for="csAccount" id="csAccLabel">' + cardAccLabel(cm.type) + '</label>' +
+        '<select class="input" id="csAccount">' + accOpts + '</select>' +
+        '<div class="hint" id="csAccHint">' + cardAccHint(cm.type) + '</div></div>' +
+      '<div class="field" id="csBillingBox"' + (debit ? ' hidden' : '') + '>' +
+        '<label for="csBilling">이용기간 (카드사 청구 기준)</label>' +
+        '<select class="input" id="csBilling">' + dayOpts + '</select>' +
+        '<div class="hint" id="csPayInfo">' + cardSettingPayHtml(startDay) + '</div></div>' +
+      '<div class="hint" id="csBillingNote"' + (debit ? '' : ' hidden') + '>' +
+        '체크카드는 쓸 때 연결 계좌에서 바로 빠져나가서 이용기간(청구 기준)을 두지 않아요. 신용카드로 바꾸면 이용기간·결제일을 고를 수 있습니다.</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<button type="submit" class="btn btn-primary btn-block">저장</button></form>';
+  }
+
   function cardBillingForm(only){
     var methods = only ? [only] : methodList(state.data);
     function row(m, idx){
@@ -4108,7 +4182,7 @@ function createSyncEngine(options){
         return '<div class="irow"><span class="i-ico">💳</span><span class="i-name">' +
           (debit ? '<span class="badge debit">체크</span> ' : '') + esc(m) + '</span>' +
           '<span class="i-sub">' + esc(sub) + '</span>' +
-          (debit ? '' : '<button class="icon-btn xs" data-action="card-billing-one" data-method="' + esc(m) + '" aria-label="청구 기준일">📅</button>') +
+          (bank ? '' : '<button class="icon-btn xs" data-action="card-settings" data-method="' + esc(m) + '" aria-label="카드 설정" title="카드 설정">⚙</button>') +
           '<button class="icon-btn xs" data-action="item-edit" data-kind="method" data-key="' + esc(m) + '" aria-label="수정">' + ICO.edit + '</button>' +
           '<button class="icon-btn xs" data-action="item-del" data-kind="method" data-key="' + esc(m) + '" aria-label="삭제">' + ICO.trash + '</button>' +
           itemMoveBtns('method', m, mi, meta().methods.length) + '</div>';
@@ -4139,7 +4213,7 @@ function createSyncEngine(options){
     }
 
     return modalShell('항목 설정', '<div class="itabs">' + tabsHtml + '</div>' + body +
-      '<div class="hint" style="margin-top:12px">▲▼로 순서를 바꾸면 입력 화면의 드롭다운·분류 칩 순서가 바로 바뀌고, 맨 위 항목이 새 기록의 기본값이 됩니다. 카드의 📅 버튼으로 청구 기준일(이용기간)도 바꿀 수 있어요.</div>');
+      '<div class="hint" style="margin-top:12px">▲▼로 순서를 바꾸면 입력 화면의 드롭다운·분류 칩 순서가 바로 바뀌고, 맨 위 항목이 새 기록의 기본값이 됩니다. 카드의 ⚙ 버튼으로 카드 유형·결제계좌·이용기간을 한 팝업에서 함께 바꿀 수 있어요.</div>');
   }
 
   /* 모달에서 종류·결제수단을 바꾸면 출금계좌 칸을 다시 맞춘다 */
@@ -4195,6 +4269,8 @@ function createSyncEngine(options){
       html = itemsModal();
     } else if (m.type === 'cardBilling') {
       html = modalShell(m.method ? ('카드 이용기간 · ' + m.method) : '카드 이용기간 (청구 기준)', cardBillingForm(m.method));
+    } else if (m.type === 'cardSetting') {
+      html = modalShell('카드 설정', cardSettingForm(m.method));
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -4209,6 +4285,18 @@ function createSyncEngine(options){
     renderModal();
   }
   function closeModal(){ state.modal = null; renderModal(); }
+  /* 카드 설정 팝업을 닫으면 열어 준 화면(항목 설정)으로 돌아간다 */
+  function modalReturnTo(back){
+    if (back !== 'items') return false;
+    state.modal = null;
+    openModal('items', null, { itemsTab:'method' });
+    return true;
+  }
+  function dismissModal(){
+    var back = state.modal && state.modal.returnTo;
+    if (back && modalReturnTo(back)) return;
+    closeModal();
+  }
 
   function updateInstHelper(){
     if (!state.modal || state.modal.type !== 'inst') return;
@@ -4362,6 +4450,34 @@ function createSyncEngine(options){
       if (back === 'items') { openModal('items', null, { itemsTab:'method' }); renderAll(); }
       else { closeModal(); renderAll(); }
       toast('카드 이용기간을 저장했어요');
+      return;
+    } else if (m.type === 'cardSetting') {
+      var csName = g('csName') ? g('csName').value.trim() : '';
+      if (!csName) { toast('카드 이름을 입력해 주세요'); return; }
+      var orig = m.method || '';
+      if (!orig) { toast('카드를 골라 주세요'); return; }
+      if (csName !== orig && meta().methods.indexOf(csName) >= 0) { toast('같은 이름이 이미 있어요'); return; }
+      var csTypeEl = g('csType');
+      var csType = csTypeEl && csTypeEl.value === 'debit' ? 'debit' : 'credit';
+      var csAccEl = g('csAccount');
+      var csAcc = csAccEl ? csAccEl.value : '';
+      if (csType === 'debit' && !csAcc) { toast('체크카드에 연결할 계좌를 골라 주세요'); return; }
+      var csIdx = meta().methods.indexOf(orig);
+      if (csIdx < 0) { toast('카드를 찾을 수 없어요'); return; }
+      var csDayEl = g('csBilling');
+      replaceMethodRefs(orig, csName);
+      meta().methods[csIdx] = csName;
+      if (state.entryFilter && state.entryFilter.method === orig) state.entryFilter.method = csName;
+      setCardMeta(state.data, csName, csType, csAcc);
+      if (csType === 'credit' && csDayEl){
+        var cbCfg = state.data.meta.cardBilling || (state.data.meta.cardBilling = {});
+        cbCfg[csName] = Math.max(0, Math.min(31, Math.round(Number(csDayEl.value) || 0)));
+      }
+      var csBack = m.returnTo;
+      persist();
+      renderAll();
+      if (!modalReturnTo(csBack)) closeModal();
+      toast(csName !== orig ? '카드 이름과 설정을 저장했어요' : '카드 설정을 저장했어요');
       return;
     }
     persist();
@@ -4575,8 +4691,8 @@ function createSyncEngine(options){
     var action = el.getAttribute('data-action');
     var id = el.getAttribute('data-id');
 
-    if (action === 'backdrop') { if (ev.target.closest('.sheet')) return; closeModal(); return; }
-    if (action === 'close-modal') { closeModal(); return; }
+    if (action === 'backdrop') { if (ev.target.closest('.sheet')) return; dismissModal(); return; }
+    if (action === 'close-modal') { dismissModal(); return; }
 
     switch (action) {
       case 'cycle-prev': goCycle(-1); break;
@@ -4627,6 +4743,13 @@ function createSyncEngine(options){
         var exOne = { method: el.getAttribute('data-method') };
         if (state.modal && state.modal.type === 'items') exOne.returnTo = 'items';
         openModal('cardBilling', null, exOne);
+        break;
+      }
+      case 'card-settings': {
+        var csPick = el.getAttribute('data-method') || (cardSettingMethods()[0] || '');
+        var exCs = { method: csPick };
+        if (state.modal && state.modal.type === 'items') exCs.returnTo = 'items';
+        openModal('cardSetting', null, exCs);
         break;
       }
       case 'week-toggle': {
@@ -4912,6 +5035,33 @@ function createSyncEngine(options){
         refreshModalAccountField(ev.target.id.charAt(0));
         return;
       }
+      if (ev.target.id === 'csCard') {
+        if (!state.modal || state.modal.type !== 'cardSetting') return;
+        state.modal.method = ev.target.value;
+        renderModal();
+        return;
+      }
+      if (ev.target.id === 'csType') {
+        var csDebit = ev.target.value === 'debit';
+        var csLab = document.getElementById('csAccLabel');
+        if (csLab) csLab.textContent = cardAccLabel(csDebit ? 'debit' : 'credit');
+        var csAccHintEl = document.getElementById('csAccHint');
+        if (csAccHintEl) csAccHintEl.textContent = cardAccHint(csDebit ? 'debit' : 'credit');
+        var csBox = document.getElementById('csBillingBox');
+        if (csBox) csBox.hidden = csDebit;
+        var csNote = document.getElementById('csBillingNote');
+        if (csNote) csNote.hidden = !csDebit;
+        var csAccSel = document.getElementById('csAccount');
+        if (csAccSel && csAccSel.options && csAccSel.options.length){
+          csAccSel.options[0].textContent = csDebit ? '연결 계좌 선택' : '결제계좌 선택 안 함';
+        }
+        return;
+      }
+      if (ev.target.id === 'csBilling') {
+        var csPay = document.getElementById('csPayInfo');
+        if (csPay) csPay.innerHTML = cardSettingPayHtml(ev.target.value);
+        return;
+      }
       if (ev.target.id === 'itemNewCardType' || ev.target.id === 'itemEditCardType') {
         var isNewPick = ev.target.id === 'itemNewCardType';
         var pickType = ev.target.value === 'debit' ? 'debit' : 'credit';
@@ -4940,7 +5090,7 @@ function createSyncEngine(options){
     });
 
     document.addEventListener('keydown', function(ev){
-      if (ev.key === 'Escape' && state.modal) closeModal();
+      if (ev.key === 'Escape' && state.modal) dismissModal();
       var rowAction = ev.target.closest ? ev.target.closest('[role="button"][data-action]') : null;
       if (rowAction && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); rowAction.click(); }
     });
