@@ -373,6 +373,52 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 .acc-cards-sum{margin-top:6px;font-size:11.5px;font-weight:700}
 .acc-cards-sum b{font-weight:800;white-space:nowrap}
 .acc-cards-sum em{font-style:normal;color:var(--muted);font-weight:700}
+
+/* 금액 수식(+ − × ÷) 실시간 계산 미리보기 */
+.expr-preview{display:none;margin-top:6px;font-size:11.5px;font-weight:800;letter-spacing:-.01em}
+.expr-preview.is-ok{display:block;color:var(--accent)}
+.expr-preview.is-bad{display:block;color:var(--neg)}
+.field .expr-preview + .hint{margin-top:2px}
+
+/* 총 자산 (현금 + 주식) */
+.asset-hero{border:1px solid var(--line);border-radius:18px;padding:15px 16px;background:linear-gradient(135deg,var(--accent-soft),var(--card))}
+.asset-hero .ah-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.asset-hero .ah-k{font-size:11.5px;color:var(--muted);font-weight:800}
+.asset-hero .ah-v{font-size:24px;font-weight:800;letter-spacing:-.03em;margin-top:2px;white-space:nowrap}
+.asset-hero .ah-v small{font-size:12.5px;font-weight:800;color:var(--muted);margin-left:3px}
+.asset-hero .ah-sub{margin-top:4px;font-size:11.5px;color:var(--muted);font-weight:700}
+.asset-hero .ah-side{text-align:right;font-size:11.5px;color:var(--muted);font-weight:800;line-height:1.6;flex:none}
+.asset-hero .ah-rows{display:grid;gap:6px;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
+.asset-hero .ah-rows > div{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700}
+.asset-hero .ah-rows span{color:var(--muted)}
+.asset-hero .ah-rows b{font-weight:800;white-space:nowrap}
+.asset-hero .ah-rows b.pos{color:var(--pos)}
+.asset-hero .ah-rows b.neg{color:var(--neg)}
+
+/* 주식 · 배당주 */
+.stock-sum{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px;padding:12px;border-radius:14px;background:var(--card-2)}
+.stock-sum > div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stock-sum span{font-size:10.5px;color:var(--muted);font-weight:800}
+.stock-sum b{font-size:13px;font-weight:800;white-space:nowrap;letter-spacing:-.01em}
+.stock-sum b.pos{color:var(--pos)}
+.stock-sum b.neg{color:var(--neg)}
+.srow{border:1px solid var(--line);border-radius:16px;padding:13px;background:var(--card);margin-top:9px}
+.srow-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.srow-name{font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.srow-val{font-size:15px;font-weight:800;text-align:right;white-space:nowrap;letter-spacing:-.02em}
+.srow-sub{font-size:11px;color:var(--muted);font-weight:700;margin-top:3px}
+.srow-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);font-size:11px;font-weight:700}
+.srow-grid > div{display:flex;justify-content:space-between;gap:6px;min-width:0}
+.srow-grid span{color:var(--muted);white-space:nowrap}
+.srow-grid b{font-weight:800;white-space:nowrap}
+.srow-grid b.pos{color:var(--pos)}
+.srow-grid b.neg{color:var(--neg)}
+.srow-act{display:flex;gap:7px;margin-top:10px}
+.srow-act .btn{flex:1}
+.stock-preview{margin-top:4px;padding:10px 12px;border-radius:12px;background:var(--card-2);font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.6}
+.stock-preview b{font-weight:800;color:var(--text)}
+.stock-preview b.pos{color:var(--pos)}
+.stock-preview b.neg{color:var(--neg)}
 .acc-cards.is-paid .acc-cards-h b{color:var(--pos)}
 .acc-cards.is-paid .acc-cards-list{color:var(--text)}
 .acc-cards.is-paid .acc-cards-sum em{color:var(--pos);font-weight:800}
@@ -498,6 +544,10 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
   .ie-v{font-size:14px}
   .balance .b-v{font-size:21px}
   .card{padding:14px}
+  .asset-hero .ah-v{font-size:21px}
+  .asset-hero .ah-sub{font-size:11px}
+  .srow-val{font-size:14px}
+  .stock-sum b{font-size:12px}
 }
 .two-col{display:flex;flex-direction:column;gap:13px}
 .two-col > .col{display:flex;flex-direction:column;gap:13px;min-width:0}
@@ -583,9 +633,11 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
         <div class="field">
           <label for="entryAmount">금액</label>
           <div class="money-wrap">
-            <input class="input num" id="entryAmount" data-money inputmode="numeric" placeholder="0">
+            <input class="input num" id="entryAmount" data-money-expr inputmode="text" autocomplete="off" placeholder="0">
             <span class="unit">원</span>
           </div>
+          <div class="expr-preview" id="entryAmountPreview" aria-live="polite"></div>
+          <div class="hint">계산식을 그대로 쳐도 됩니다 (예: 12500+8000, 35000*3).</div>
         </div>
         <div class="form-grid" id="entryGrid">
           <div class="field">
@@ -673,7 +725,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.12';
+var APP_VERSION = '2.13';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -710,9 +762,27 @@ function pad2(n){ return String(n).padStart(2,'0'); }
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
 function won(n){
   var v = Math.round(Number(n) || 0);
-  return v.toLocaleString('ko-KR');
+  var neg = v < 0;
+  var s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (neg ? '-' : '') + s;
 }
 function wonUnit(n){ return won(n) + '원'; }
+/* 주식 수량 — 소수점 주식(10.5주)까지 읽기 쉽게 */
+function fmtQty(q){
+  var v = Math.round((Number(q) || 0) * 10000) / 10000;
+  var parts = String(v).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return parts.join('.');
+}
+/* +/− 부호와 퍼센트 */
+function signWon(n){
+  n = Math.round(Number(n) || 0);
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + won(Math.abs(n)) + '원';
+}
+function signPct(v){
+  v = Math.round((Number(v) || 0) * 10) / 10;
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+}
 function man(n){
   var v = Number(n) || 0;
   if (v === 0) return '0';
@@ -720,9 +790,111 @@ function man(n){
   var m = v / 10000;
   return (Math.round(m * 10) / 10).toString() + '만';
 }
+/* ---------- 금액 수식 계산 (엑셀처럼 + − × ÷ 와 괄호) ----------
+   eval·Function 을 쓰지 않고 직접 읽는 계산기라서, 잘못된 수식은 null 로 돌려준다.
+   천단위 콤마와 공백은 무시하고, 0으로 나누기·괄호 짝 안 맞음·숫자 아닌 글자는 거절한다. */
+function moneyExprHasOp(v){
+  return /[+\-*/()]/.test(String(v == null ? '' : v));
+}
+function evalNumberExpr(src){
+  var s = String(src == null ? '' : src).replace(/,/g, '').replace(/\s+/g, '');
+  if (!s) return null;
+  if (!/^[0-9+\-*/().]+$/.test(s)) return null;
+  var i = 0, n = s.length;
+  function peek(){ return i < n ? s.charAt(i) : ''; }
+  function expr(){
+    var v = term();
+    if (v === null) return null;
+    while (peek() === '+' || peek() === '-'){
+      var op = s.charAt(i++);
+      var r = term();
+      if (r === null) return null;
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  }
+  function term(){
+    var v = factor();
+    if (v === null) return null;
+    while (peek() === '*' || peek() === '/'){
+      var op = s.charAt(i++);
+      var r = factor();
+      if (r === null) return null;
+      if (op === '/'){
+        if (r === 0) return null;            /* 0으로 나누기는 거절 */
+        v = v / r;
+      } else {
+        v = v * r;
+      }
+    }
+    return v;
+  }
+  function factor(){
+    var c = peek();
+    if (c === '+'){ i++; return factor(); }
+    if (c === '-'){ i++; var neg = factor(); return neg === null ? null : -neg; }
+    if (c === '('){
+      i++;
+      var inner = expr();
+      if (inner === null) return null;
+      if (peek() !== ')') return null;       /* 괄호 짝이 안 맞음 */
+      i++;
+      return inner;
+    }
+    var start = i, dot = false;
+    while (i < n){
+      var ch = s.charAt(i);
+      if (ch >= '0' && ch <= '9'){ i++; continue; }
+      if (ch === '.'){ if (dot) return null; dot = true; i++; continue; }
+      break;
+    }
+    if (i === start) return null;
+    var txt = s.slice(start, i);
+    if (txt === '.') return null;
+    var num = Number(txt);
+    return isFinite(num) ? num : null;
+  }
+  var val = expr();
+  if (val === null || i !== n) return null;  /* 남은 글자가 있으면 잘못된 수식 */
+  if (!isFinite(val)) return null;
+  if (Math.abs(val) > 1e15) return null;
+  return val;
+}
+/* 원 단위 금액 — 수식이면 계산해서 반올림한 정수, 잘못된 수식이면 null */
+function evalMoneyExpr(src){
+  var v = evalNumberExpr(src);
+  return v === null ? null : Math.round(v);
+}
+/* 금액 입력칸 값 읽기 — 수식이 있으면 계산, 없으면 지금까지처럼 숫자만 남겨 읽는다.
+   일반 숫자("1,500,000")는 예전 parseAmount 와 결과가 똑같다. */
 function parseAmount(v){
-  var d = String(v == null ? '' : v).replace(/[^\d]/g, '');
+  var s = String(v == null ? '' : v);
+  if (moneyExprHasOp(s)){
+    var r = evalMoneyExpr(s);
+    return r === null ? 0 : r;
+  }
+  var d = s.replace(/[^\d]/g, '');
   return d ? Number(d) : 0;
+}
+/* 수량(주) — 소수점 주식까지 허용하고 수식도 읽는다 */
+function parseQty(v){
+  var s = String(v == null ? '' : v);
+  var n;
+  if (moneyExprHasOp(s)){
+    n = evalNumberExpr(s);
+    if (n === null) return 0;
+  } else {
+    var d = s.replace(/,/g, '').replace(/[^\d.]/g, '');
+    if (!d || d === '.') return 0;
+    n = Number(d);
+  }
+  if (!isFinite(n) || n < 0) return 0;
+  return Math.round(n * 10000) / 10000;
+}
+/* 입력칸에서 읽은 금액이 잘못된 수식인지 구분한다 (저장 전에 안내하려고) */
+function moneyInputError(v){
+  var s = String(v == null ? '' : v);
+  return moneyExprHasOp(s) && evalMoneyExpr(s) === null;
 }
 function esc(s){
   return String(s == null ? '' : s)
@@ -1950,7 +2122,7 @@ function emptyData(){
   return {
     version: 2,
     entries: [], fixed: [], subs: [], installments: [],
-    accounts: clone(DEFAULT_ACCOUNTS), adjusts: [],
+    accounts: clone(DEFAULT_ACCOUNTS), adjusts: [], stocks: [],
     meta: defaultMeta()
   };
 }
@@ -2065,7 +2237,84 @@ function normalizeData(raw){
       };
     });
   }
+  if (Array.isArray(raw.stocks)){
+    d.stocks = raw.stocks.filter(function(s){ return s && s.name; }).map(normalizeStock);
+  }
   return d;
+}
+
+/* ---------- 주식 · 배당주 ----------
+   현금 계좌와 섞이지 않는 따로 계산하는 자산이다. 지출·결산·달력 합계에는 들어가지 않고,
+   계좌별 탭의 총 자산(현금 + 주식 평가금액)에만 더해진다. */
+var DIV_CYCLES = [
+  { key:'none',       label:'없음',   times:0 },
+  { key:'monthly',    label:'월배당', times:12 },
+  { key:'quarterly',  label:'분기배당', times:4 },
+  { key:'semiannual', label:'반기배당', times:2 },
+  { key:'annual',     label:'연배당', times:1 }
+];
+function divCycleInfo(cycle){
+  for (var i = 0; i < DIV_CYCLES.length; i++) if (DIV_CYCLES[i].key === cycle) return DIV_CYCLES[i];
+  return DIV_CYCLES[0];
+}
+function normalizeStock(s){
+  s = s || {};
+  var cycle = divCycleInfo(s.divCycle).key;
+  var mode = s.divMode === 'year' ? 'year' : 'per';
+  var qty = Number(s.qty);
+  qty = isFinite(qty) && qty > 0 ? Math.round(qty * 10000) / 10000 : 0;
+  var avg = Math.round(Number(s.avgPrice) || 0);
+  var price = Math.round(Number(s.price) || 0);
+  if (price <= 0) price = avg;              /* 현재가를 비우면 평균 매수가로 본다 */
+  var divAmount = Math.round(Number(s.divAmount) || 0);
+  return {
+    id: s.id || uid(),
+    kind: String(s.kind == null ? '' : s.kind).slice(0, 20),
+    name: String(s.name == null ? '' : s.name).slice(0, 40),
+    qty: qty, avgPrice: avg, price: price,
+    divCycle: cycle, divMode: mode,
+    divAmount: divAmount > 0 ? divAmount : 0
+  };
+}
+/* 한 종목의 금액 계산 — 화면과 검사가 같은 함수를 쓴다 */
+function stockNumbers(s){
+  var qty = Number(s && s.qty) || 0;
+  var avg = Number(s && s.avgPrice) || 0;
+  var price = Number(s && s.price) || 0;
+  if (price <= 0) price = avg;
+  var evalValue = Math.round(qty * price);
+  var cost = Math.round(qty * avg);
+  var pnl = evalValue - cost;
+  var pnlPct = cost > 0 ? Math.round(pnl / cost * 1000) / 10 : 0;
+  var info = divCycleInfo(s && s.divCycle);
+  var amount = Number(s && s.divAmount) || 0;
+  var perShareYear = info.times <= 0 ? 0 : (s && s.divMode === 'year' ? amount : amount * info.times);
+  var annualDiv = Math.round(perShareYear * qty);
+  return {
+    qty: qty, avgPrice: avg, price: price, evalValue: evalValue, cost: cost,
+    pnl: pnl, pnlPct: pnlPct,
+    divTimes: info.times, divLabel: info.label,
+    perShareYear: Math.round(perShareYear * 100) / 100,
+    perPayment: info.times > 0 ? Math.round((perShareYear / info.times) * 100) / 100 : 0,
+    annualDiv: annualDiv, monthlyDiv: Math.round(annualDiv / 12),
+    yieldPct: evalValue > 0 ? Math.round(annualDiv / evalValue * 1000) / 10 : 0,
+    yieldCostPct: cost > 0 ? Math.round(annualDiv / cost * 1000) / 10 : 0
+  };
+}
+function stocksSummary(data){
+  var list = (data && Array.isArray(data.stocks)) ? data.stocks : [];
+  var out = { count: list.length, evalValue: 0, cost: 0, pnl: 0, pnlPct: 0, annualDiv: 0, monthlyDiv: 0, yieldPct: 0 };
+  list.forEach(function(s){
+    var n = stockNumbers(s);
+    out.evalValue += n.evalValue;
+    out.cost += n.cost;
+    out.annualDiv += n.annualDiv;
+  });
+  out.pnl = out.evalValue - out.cost;
+  out.pnlPct = out.cost > 0 ? Math.round(out.pnl / out.cost * 1000) / 10 : 0;
+  out.monthlyDiv = Math.round(out.annualDiv / 12);
+  out.yieldPct = out.evalValue > 0 ? Math.round(out.annualDiv / out.evalValue * 1000) / 10 : 0;
+  return out;
 }
 
 /* ---------- sample (generic, replaceable) ---------- */
@@ -2148,7 +2397,7 @@ var SYNC_DELAY = 800;
 function ledgerCount(d){
   if (!d || typeof d !== 'object') return 0;
   function n(k){ return Array.isArray(d[k]) ? d[k].length : 0; }
-  return n('entries') + n('fixed') + n('subs') + n('installments') + n('adjusts');
+  return n('entries') + n('fixed') + n('subs') + n('installments') + n('adjusts') + n('stocks');
 }
 function ledgerLooksEmpty(d){ return ledgerCount(d) === 0; }
 function ledgerLooksSample(d){
@@ -3178,6 +3427,114 @@ function createSyncEngine(options){
       '<div class="btn-row" style="margin-top:12px"><button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
   }
 
+  /* ---------- 금액 수식 · 실시간 미리보기 ---------- */
+  function closestByAttr(t, attr){
+    if (!t) return null;
+    if (t.getAttribute && t.getAttribute(attr) !== null) return t;
+    return t.closest ? t.closest('[' + attr + ']') : null;
+  }
+  function moneyPreviewHost(id){
+    if (!id) return null;
+    return document.getElementById(id + 'Preview');
+  }
+  function clearMoneyPreview(id){
+    var host = moneyPreviewHost(id);
+    if (host){ host.className = 'expr-preview'; host.textContent = ''; }
+  }
+  /* 수식이 들어 있을 때만 아래에 '= 1,808,000원'을 보여 준다 (숫자만 치면 깔끔하게 그대로) */
+  function updateMoneyPreview(el){
+    if (!el) return;
+    var host = moneyPreviewHost(el.id);
+    if (!host) return;
+    var raw = String(el.value == null ? '' : el.value);
+    if (!raw.trim() || !moneyExprHasOp(raw)){
+      host.className = 'expr-preview';
+      host.textContent = '';
+      return;
+    }
+    var v = evalMoneyExpr(raw);
+    if (v === null){
+      host.className = 'expr-preview is-bad';
+      host.textContent = '수식을 확인해 주세요 (예: 1500000+350000)';
+      return;
+    }
+    host.className = 'expr-preview is-ok';
+    host.textContent = '= ' + won(v) + '원';
+  }
+
+  /* ================= 주식 · 배당주 ================= */
+  function stockDivText(s, n){
+    if (!n.divTimes || !n.annualDiv) return '배당 정보 없음';
+    var perTxt = s.divMode === 'year' ? ('주당 연 ' + won(s.divAmount) + '원') : ('1회 주당 ' + won(s.divAmount) + '원');
+    return n.divLabel + ' · ' + perTxt + ' → 연 ' + wonUnit(n.annualDiv) + ' (월 평균 ' + wonUnit(n.monthlyDiv) + ')';
+  }
+  function stockRowHtml(s){
+    var n = stockNumbers(s);
+    var cls = n.pnl > 0 ? 'pos' : n.pnl < 0 ? 'neg' : '';
+    return '<div class="srow">' +
+      '<div class="srow-top"><div class="srow-name">' + esc(s.name) +
+        (s.kind ? '<span class="badge">' + esc(s.kind) + '</span>' : '') + '</div>' +
+        '<div class="srow-val num">' + wonUnit(n.evalValue) + '</div></div>' +
+      '<div class="srow-sub">' + fmtQty(n.qty) + '주 × ' + wonUnit(n.price) + ' · 평균 ' + wonUnit(n.avgPrice) + '</div>' +
+      '<div class="srow-grid">' +
+        '<div><span>매입금액</span><b class="num">' + wonUnit(n.cost) + '</b></div>' +
+        '<div><span>평가손익</span><b class="num ' + cls + '">' + signWon(n.pnl) + '</b></div>' +
+        '<div><span>수익률</span><b class="num ' + cls + '">' + signPct(n.pnlPct) + '</b></div>' +
+        '<div><span>배당수익률</span><b class="num">' + (n.yieldPct > 0 ? n.yieldPct.toFixed(1) + '%' : '—') + '</b></div>' +
+      '</div>' +
+      '<div class="srow-sub" style="margin-top:7px">' + stockDivText(s, n) + '</div>' +
+      '<div class="srow-act">' +
+        '<button class="btn btn-sm" data-action="edit-stock" data-id="' + esc(s.id) + '">수정</button>' +
+        '<button class="btn btn-sm" data-action="delete-stock" data-id="' + esc(s.id) + '">삭제</button>' +
+      '</div></div>';
+  }
+  function stocksCardHtml(){
+    var list = state.data.stocks || [];
+    var ss = stocksSummary(state.data);
+    var pnlCls = ss.pnl > 0 ? 'pos' : ss.pnl < 0 ? 'neg' : '';
+    var sum = '<div class="stock-sum">' +
+      '<div><span>평가금액</span><b class="num">' + wonUnit(ss.evalValue) + '</b></div>' +
+      '<div><span>매입금액</span><b class="num">' + wonUnit(ss.cost) + '</b></div>' +
+      '<div><span>평가손익</span><b class="num ' + pnlCls + '">' + signWon(ss.pnl) + '</b></div>' +
+      '<div><span>수익률</span><b class="num ' + pnlCls + '">' + signPct(ss.pnlPct) + '</b></div>' +
+      '<div><span>예상 연 배당 (세전)</span><b class="num pos">' + wonUnit(ss.annualDiv) + '</b></div>' +
+      '<div><span>월 평균 배당</span><b class="num pos">' + wonUnit(ss.monthlyDiv) + '</b></div>' +
+      '</div>';
+    return '<div class="card" id="stockCard"><div class="card-h"><h2>📈 주식 · 배당주</h2><span class="sub">' + list.length + '종목</span></div>' +
+      (list.length ? sum + list.map(stockRowHtml).join('')
+        : '<div class="empty"><div class="e-ico">📈</div><div class="e-t">등록한 주식이 없어요</div><div class="e-s">보유 종목과 배당을 넣어 두면 평가금액·예상 배당을 함께 봅니다.</div></div>') +
+      '<button class="btn btn-soft btn-block" data-action="add-stock" style="margin-top:12px">' + ICO.plus + ' 종목 추가</button>' +
+      '<div class="hint" style="margin-top:10px">평가금액은 수량 × 현재가, 평가손익은 평가금액 − 매입금액(수량 × 평균 매수가)입니다. ' +
+        '배당은 세전 기준이고, 월·분기·반기배당은 1회 주당 배당금 × 연간 지급 횟수로 연 배당금을 계산합니다. ' +
+        '주식 평가금액은 지출·결산·달력 합계에 섞이지 않고 위 총 자산에만 더해집니다.</div></div>';
+  }
+  function updateStockPreview(){
+    var host = document.getElementById('stockPreview');
+    if (!host) return;
+    var qtyEl = document.getElementById('stQty');
+    var avgEl = document.getElementById('stAvg');
+    var priceEl = document.getElementById('stPrice');
+    var divEl = document.getElementById('stDivAmount');
+    var bad = [avgEl, priceEl, divEl].some(function(e){ return e && moneyInputError(e.value); });
+    if (bad){
+      host.innerHTML = '<b class="neg" style="color:var(--neg)">수식을 확인해 주세요 (예: 71000*10)</b>';
+      return;
+    }
+    var s = normalizeStock({
+      name: 'x',
+      qty: qtyEl ? parseQty(qtyEl.value) : 0,
+      avgPrice: avgEl ? parseAmount(avgEl.value) : 0,
+      price: priceEl ? parseAmount(priceEl.value) : 0,
+      divCycle: document.getElementById('stDivCycle') ? document.getElementById('stDivCycle').value : 'none',
+      divMode: document.getElementById('stDivMode') ? document.getElementById('stDivMode').value : 'per',
+      divAmount: divEl ? parseAmount(divEl.value) : 0
+    });
+    var n = stockNumbers(s);
+    var cls = n.pnl > 0 ? 'pos' : n.pnl < 0 ? 'neg' : '';
+    host.innerHTML = '평가금액 <b>' + wonUnit(n.evalValue) + '</b> · 평가손익 <b class="' + cls + '">' + signWon(n.pnl) + ' (' + signPct(n.pnlPct) + ')</b>' +
+      '<br>예상 연 배당 <b>' + wonUnit(n.annualDiv) + '</b> · 월 평균 <b>' + wonUnit(n.monthlyDiv) + '</b>';
+  }
+
   /* ================= account view ================= */
   function accountView(c){
     var flows = accountFlows(state.data, c.key);
@@ -3187,12 +3544,21 @@ function createSyncEngine(options){
       totalSched += f.scheduled; totalCard += f.cardTotal; totalPaid += (f.cardWithdrawn || 0);
     });
 
-    var head = '<div class="mini-hero">' +
-      '<div><div class="mh-k">계좌 총 잔액</div><div class="mh-v num">' + won(totalBal) + '<small>원</small></div>' +
-        '<div class="hint" style="margin-top:4px">이번 결산 유입 ' + won(totalIn) + ' · 지출 ' + won(totalOut) + '</div></div>' +
-      '<div class="mh-side">계좌 ' + flows.length + '개<br>정기 예정 ' + won(totalSched) + '원' +
-        (totalPaid > 0 ? '<br>카드 출금 ' + won(totalPaid) + '원' : '') +
-        (totalCard > 0 ? '<br>카드 청구 ' + won(totalCard) + '원' : '') + '</div>' +
+    var head = '<div class="asset-hero">' +
+      '<div class="ah-top"><div>' +
+        '<div class="ah-k">총 자산</div>' +
+        '<div class="ah-v num">' + won(totalBal + stocksSummary(state.data).evalValue) + '<small>원</small></div>' +
+        '<div class="ah-sub">현금 ' + wonUnit(totalBal) + ' + 📈 주식 ' + wonUnit(stocksSummary(state.data).evalValue) + '</div>' +
+      '</div><div class="ah-side">계좌 ' + flows.length + '개<br>종목 ' + stocksSummary(state.data).count + '개</div></div>' +
+      '<div class="ah-rows">' +
+        '<div><span>현금 잔액 합계</span><b class="num">' + wonUnit(totalBal) + '</b></div>' +
+        '<div><span>📈 주식 평가금액</span><b class="num">' + wonUnit(stocksSummary(state.data).evalValue) + '</b></div>' +
+        (stocksSummary(state.data).annualDiv > 0 ? '<div><span>예상 연 배당 (세전)</span><b class="num pos">' + wonUnit(stocksSummary(state.data).annualDiv) + '</b></div>' : '') +
+      '</div>' +
+      '<div class="hint" style="margin-top:10px">이번 결산 유입 ' + won(totalIn) + ' · 지출 ' + won(totalOut) + ' · 정기 예정 ' + won(totalSched) + '원' +
+        (totalPaid > 0 ? ' · 카드 출금 ' + won(totalPaid) + '원' : '') +
+        (totalCard > 0 ? ' · 카드 청구 ' + won(totalCard) + '원' : '') +
+        '<br>주식 평가금액은 지출·결산·달력 합계에 섞이지 않고 이 총 자산에만 더해집니다.</div>' +
     '</div>';
 
     var cards = flows.map(function(f){
@@ -3250,7 +3616,7 @@ function createSyncEngine(options){
         '<b>카드 대금 자동 출금</b>은 결제일(매월 N일, 주말이면 다음 평일)이 도래한 신용카드 청구액으로, 이미 잔액에서 빠져 있습니다. ' +
         '<b>카드 청구 예정</b>은 아직 결제일이 오지 않은 금액이라 잔액에서 미리 깎지 않고 <b>예상 잔액</b>에만 뺄니다. ' +
         '신용카드로 결제한 고정·구독·할부는 카드 청구에 이미 들어 있어 정기 예정액에 또 잡히지 않고, 카드 대금 출금도 지출로 다시 더하지 않습니다.</div>' +
-    '</div>';
+    '</div>' + stocksCardHtml();
   }
 
   /* ================= annual (연간 결산) ================= */
@@ -3452,6 +3818,7 @@ function createSyncEngine(options){
     state.editingEntry = null;
     state.payMode = 'single';
     document.getElementById('entryAmount').value = '';
+    clearMoneyPreview('entryAmount');
     document.getElementById('entryMemo').value = '';
     if (!keepDate) document.getElementById('entryDate').value = ymd(today());
     /* 새 기록은 항목 설정의 맨 위(첫 번째) 결제수단·분류로 시작한다 */
@@ -3468,6 +3835,7 @@ function createSyncEngine(options){
     state.payMode = isInstEntry(entry) ? 'installment' : 'single';
     state.instMonths = instEntryMonths(entry) || state.instMonths;
     document.getElementById('entryAmount').value = won(entry.amount);
+    clearMoneyPreview('entryAmount');
     document.getElementById('entryDate').value = entry.date;
     renderEntryControls();
     if (state.entryType === 'expense') {
@@ -3483,6 +3851,7 @@ function createSyncEngine(options){
   function submitEntry(e){
     e.preventDefault();
     var type = state.entryType;
+    if (moneyInputError(document.getElementById('entryAmount').value)) { toast('금액 수식을 확인해 주세요'); return; }
     var amount = parseAmount(document.getElementById('entryAmount').value);
     var date = document.getElementById('entryDate').value || ymd(today());
     var method = type === 'expense' ? document.getElementById('entryMethod').value : '';
@@ -4008,6 +4377,12 @@ function createSyncEngine(options){
   function field(label, inner, hint){
     return '<div class="field"><label>' + label + '</label>' + inner + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
   }
+  /* 금액 입력칸 — 엑셀처럼 + − × ÷ 와 괄호를 그대로 치면 아래에 계산 결과를 바로 보여 준다.
+     숫자만 치면 예전과 똑같이 동작한다. */
+  function moneyInput(id, value, placeholder){
+    return '<div class="money-wrap"><input class="input num" id="' + id + '" data-money-expr inputmode="text" autocomplete="off" placeholder="' + (placeholder || '0') + '" value="' + esc(value == null ? '' : value) + '"><span class="unit">원</span></div>' +
+      '<div class="expr-preview" id="' + id + 'Preview" aria-live="polite"></div>';
+  }
   function modalShell(title, bodyHtml){
     return '<div class="sheet-backdrop" data-action="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
       '<div class="sheet-grab"></div><div class="sheet-head"><h2>' + esc(title) + '</h2>' +
@@ -4067,7 +4442,7 @@ function createSyncEngine(options){
       field('이름', '<input class="input" id="fName" maxlength="30" placeholder="예: 보험료, 통신비, 생활비 송금" value="' + esc(f.name) + '">') +
       '<div class="form-grid">' +
         field('분류', '<select class="input" id="fCategory">' + categoryOptions(f.category, 'expense') + '</select>') +
-        field('매월 금액', '<div class="money-wrap"><input class="input num" id="fAmount" data-money inputmode="numeric" placeholder="0" value="' + (f.amount ? won(f.amount) : '') + '"><span class="unit">원</span></div>') +
+        field('매월 금액', moneyInput('fAmount', f.amount ? won(f.amount) : ''), '계산식도 그대로 켜 보세요 (예: 85000+12000).') +
       '</div>' +
       '<div class="form-grid">' +
         field('결제/이체일', '<select class="input" id="fDay">' + dayOptions(f.day) + '</select>') +
@@ -4086,7 +4461,7 @@ function createSyncEngine(options){
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       field('서비스 이름', '<input class="input" id="sName" maxlength="30" placeholder="예: 음악 스트리밍" value="' + esc(s.name) + '">') +
       '<div class="form-grid">' +
-        field('월 요금', '<div class="money-wrap"><input class="input num" id="sAmount" data-money inputmode="numeric" placeholder="0" value="' + (s.amount ? won(s.amount) : '') + '"><span class="unit">원</span></div>') +
+        field('월 요금', moneyInput('sAmount', s.amount ? won(s.amount) : ''), '계산식도 그대로 켜 보세요 (예: 10900*2).') +
         field('결제일', '<select class="input" id="sDay">' + dayOptions(s.day) + '</select>') +
       '</div>' +
       field('결제수단', '<select class="input" id="sMethod">' + methodOptions(s.method) + '</select>') +
@@ -4110,7 +4485,7 @@ function createSyncEngine(options){
         '<button type="button" data-inst-mode="monthly" class="' + (mode === 'monthly' ? 'on' : '') + '">월 납부액으로 입력</button>' +
         '<button type="button" data-inst-mode="total" class="' + (mode === 'total' ? 'on' : '') + '">총액으로 입력</button></div>' +
       '<div class="form-grid">' +
-        field('금액', '<div class="money-wrap"><input class="input num" id="iAmount" data-money inputmode="numeric" placeholder="0" value="' + amountVal + '"><span class="unit">원</span></div>') +
+        field('금액', moneyInput('iAmount', amountVal), '계산식도 그대로 켜 보세요 (예: 1200000/12).') +
         field('할부 개월', '<input class="input num" id="iMonths" type="number" inputmode="numeric" min="1" max="120" value="' + (i.months || 12) + '">') +
       '</div>' +
       '<div class="hint" id="instHelper"></div>' +
@@ -4143,7 +4518,7 @@ function createSyncEngine(options){
         '<button type="button" data-em-type="transfer" class="' + (isTransfer ? 'on transfer' : '') + '">이체</button></div>' +
       (e.instId ? '<div class="hint">할부 ' + instEntryMonths(e) + '개월로 등록된 지출입니다. 금액·날짜·메모를 바꾸면 할부 탭의 항목도 함께 맞춰집니다. 할부를 없애려면 할부 탭에서 삭제하세요.</div>' : '') +
       '<div class="form-grid">' +
-        field('금액', '<div class="money-wrap"><input class="input num" id="eAmount" data-money inputmode="numeric" value="' + won(e.amount) + '"><span class="unit">원</span></div>') +
+        field('금액', moneyInput('eAmount', won(e.amount)), '계산식도 그대로 켜 보세요 (예: 35000-5000).') +
         field('날짜', '<input class="input" type="date" id="eDate" value="' + esc(e.date) + '">') +
       '</div>' +
       '<div class="field" id="emCategoryField"' + (isTransfer ? ' hidden' : '') + '><label for="eCategory">분류</label>' +
@@ -4167,11 +4542,37 @@ function createSyncEngine(options){
     acc = acc || { name:'', opening:'', note:'' };
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       field('계좌 이름', '<input class="input" id="aName" maxlength="24" placeholder="예: 생활비 계좌" value="' + esc(acc.name) + '">') +
-      field('초기 잔액', '<div class="money-wrap"><input class="input num" id="aOpening" data-money inputmode="numeric" placeholder="0" value="' + (acc.opening ? won(acc.opening) : '') + '"><span class="unit">원</span></div>', '지금 잔액을 넣어도 되고, 나중에 잔액 수정으로 맞춰도 됩니다.') +
+      field('초기 잔액', moneyInput('aOpening', acc.opening ? won(acc.opening) : ''), '지금 잔액을 넣어도 되고, 나중에 잔액 수정으로 맞춰도 됩니다. 계산식도 됩니다.') +
       field('메모 (선택)', '<input class="input" id="aNote" maxlength="30" value="' + esc(acc.note || '') + '">') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-account">삭제</button>') +
         '<button type="submit" class="btn btn-primary">' + (isNew ? '계좌 추가' : '수정 저장') + '</button></div></form>';
+  }
+
+  function stockForm(s){
+    var isNew = !s;
+    s = s || { kind:'', name:'', qty:'', avgPrice:'', price:'', divCycle:'none', divMode:'per', divAmount:'' };
+    var kindPick = ['ISA','종합위탁','연금저축','일반'].map(function(k){ return '<option value="' + k + '"></option>'; }).join('');
+    var divPick = DIV_CYCLES.map(function(d){
+      return '<option value="' + d.key + '"' + (d.key === s.divCycle ? ' selected' : '') + '>' + d.label + '</option>';
+    }).join('');
+    return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
+      field('구분 · 계좌', '<input class="input" id="stKind" maxlength="20" list="stockKindList" placeholder="ISA, 종합위탁, 연금저축, 일반" value="' + esc(s.kind) + '"><datalist id="stockKindList">' + kindPick + '</datalist>', '자유롭게 적어도 됩니다 (예: ISA, 종합위탁, 연금저축, 일반).') +
+      field('종목명', '<input class="input" id="stName" maxlength="40" placeholder="예: TIGER 미국배당다우존스" value="' + esc(s.name) + '">') +
+      '<div class="form-grid">' +
+        field('보유 수량 (주)', '<input class="input num" id="stQty" inputmode="decimal" placeholder="예: 10 또는 10.5" value="' + (s.qty ? fmtQty(s.qty) : '') + '">') +
+        field('평균 매수가', moneyInput('stAvg', s.avgPrice ? won(s.avgPrice) : '')) +
+      '</div>' +
+      field('현재가', moneyInput('stPrice', s.price ? won(s.price) : ''), '비워 두면 평균 매수가로 계산합니다. 계산식(예: 71000*1.05)도 됩니다.') +
+      '<div class="form-grid">' +
+        field('배당 주기', '<select class="input" id="stDivCycle">' + divPick + '</select>') +
+        field('배당 입력', '<select class="input" id="stDivMode"><option value="per"' + (s.divMode !== 'year' ? ' selected' : '') + '>1회 주당 배당금</option><option value="year"' + (s.divMode === 'year' ? ' selected' : '') + '>연 주당 배당금</option></select>') +
+      '</div>' +
+      field('주당 배당금', moneyInput('stDivAmount', s.divAmount ? won(s.divAmount) : ''), '세전 기준입니다. 월·분기·반기배당은 1회 지급액을 넣으면 연 배당금을 자동으로 계산합니다.') +
+      '<div class="stock-preview" id="stockPreview"></div>' +
+      '<div class="sheet-divider"></div><div class="btn-row">' +
+        (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-stock" data-id="' + esc(s.id) + '">삭제</button>') +
+        '<button type="submit" class="btn btn-primary">' + (isNew ? '종목 추가' : '수정 저장') + '</button></div></form>';
   }
 
   function adjustForm(acc){
@@ -4179,7 +4580,7 @@ function createSyncEngine(options){
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       '<div class="mini-hero" style="border-radius:14px;padding:13px"><div><div class="mh-k">' + esc(acc.name) + ' 현재 잔액</div>' +
         '<div class="mh-v num">' + won(bal) + '<small>원</small></div></div><div class="mh-side">잔액 수정<br>기록</div></div>' +
-      field('맞출 잔액', '<div class="money-wrap"><input class="input num" id="adjAmount" data-money inputmode="numeric" value="' + won(bal) + '"><span class="unit">원</span></div>', '실제 통장 잔액을 넣으면 차액이 자동으로 조정됩니다.') +
+      field('맞출 잔액', moneyInput('adjAmount', won(bal)), '지금 잔액에 더하고 빼서 맞춰도 됩니다 (예: 현재 잔액 + 350000 - 42000). 차액만 자동으로 조정됩니다.') +
       field('메모 (선택)', '<input class="input" id="adjNote" maxlength="40" placeholder="예: 현금 사용 반영">') +
       '<div class="sheet-divider"></div><button type="submit" class="btn btn-primary btn-block">잔액 맞추기</button></form>';
   }
@@ -4283,11 +4684,11 @@ function createSyncEngine(options){
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
         '<button class="sheet-item" data-action="load-sample"><span class="si-ico">🧪</span><span>샘플 데이터 넣기<span class="si-sub">예시 값으로 화면을 먼저 둘러보기</span></span></button>' +
-        '<button class="sheet-item danger" data-action="reset-all"><span class="si-ico">🗑️</span><span>전체 초기화<span class="si-sub">모든 내역·고정지출·구독·할부를 지웁니다</span></span></button>' +
+        '<button class="sheet-item danger" data-action="reset-all"><span class="si-ico">🗑️</span><span>전체 초기화<span class="si-sub">모든 내역·고정지출·구독·할부·주식을 지웁니다</span></span></button>' +
       '</div><div class="sheet-divider"></div>' +
       '<div class="sheet-meta">저장 위치: <b>' + storageWhere + '</b>' + (state.storageOk ? '' : ' · <b style="color:var(--neg)">저장 불가 상태</b>') + '<br>' +
         '기록 <b>' + state.data.entries.length + '건</b> · 고정지출 <b>' + state.data.fixed.length + '개</b> · 구독 <b>' + state.data.subs.length + '개</b> · 할부 <b>' + state.data.installments.length + '건</b><br>' +
-        '계좌 <b>' + state.data.accounts.length + '개</b> · 결산 주기 매월 15일(주말이면 직전 금요일) ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
+        '계좌 <b>' + state.data.accounts.length + '개</b> · 주식 <b>' + (state.data.stocks || []).length + '종목</b> · 결산 주기 매월 15일(주말이면 직전 금요일) ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
       '<div class="hint">' +
         (loggedIn
           ? '기록은 로그인한 계정의 클라우드(Supabase)에만 저장되고, 그 계정으로 로그인한 기기에서만 읽을 수 있습니다(행 수준 보안). 그래도 중요한 기록은 가끔 JSON으로 내보내 두세요.'
@@ -4453,6 +4854,9 @@ function createSyncEngine(options){
     } else if (m.type === 'adjust') {
       var adj = accountById(state.data, m.id);
       html = adj ? modalShell('잔액 수정', adjustForm(adj)) : '';
+    } else if (m.type === 'stock') {
+      var sk = m.id ? (state.data.stocks || []).find(function(x){ return x.id === m.id; }) : null;
+      html = modalShell(m.id ? '주식 수정' : '주식 · 배당주 추가', stockForm(sk));
     } else if (m.type === 'settings') {
       html = modalShell('설정 · 백업', settingsHtml());
     } else if (m.type === 'items') {
@@ -4467,6 +4871,7 @@ function createSyncEngine(options){
     var form = document.getElementById('sheetForm');
     if (form) form.addEventListener('submit', onModalSubmit);
     if (m.type === 'inst') updateInstHelper();
+    if (m.type === 'stock') updateStockPreview();
   }
 
   function openModal(type, id, extra){
@@ -4513,6 +4918,7 @@ function createSyncEngine(options){
 
     if (m.type === 'fixed') {
       var name = g('fName').value.trim();
+      if (moneyInputError(g('fAmount').value)) { toast('금액 수식을 확인해 주세요'); return; }
       var amount = parseAmount(g('fAmount').value);
       if (!name) { toast('이름을 입력해 주세요'); return; }
       if (amount <= 0) { toast('금액을 입력해 주세요'); return; }
@@ -4528,6 +4934,7 @@ function createSyncEngine(options){
       }
     } else if (m.type === 'sub') {
       var sName = g('sName').value.trim();
+      if (moneyInputError(g('sAmount').value)) { toast('금액 수식을 확인해 주세요'); return; }
       var sAmount = parseAmount(g('sAmount').value);
       if (!sName) { toast('서비스 이름을 입력해 주세요'); return; }
       if (sAmount <= 0) { toast('월 요금을 입력해 주세요'); return; }
@@ -4543,6 +4950,7 @@ function createSyncEngine(options){
       }
     } else if (m.type === 'inst') {
       var iName = g('iName').value.trim();
+      if (moneyInputError(g('iAmount').value)) { toast('금액 수식을 확인해 주세요'); return; }
       var raw = parseAmount(g('iAmount').value);
       var months = Math.max(1, Math.min(120, Math.round(Number(g('iMonths').value) || 1)));
       var mode = m.mode || 'monthly';
@@ -4572,6 +4980,7 @@ function createSyncEngine(options){
         toast('할부를 추가했어요');
       }
     } else if (m.type === 'entry') {
+      if (moneyInputError(g('eAmount').value)) { toast('금액 수식을 확인해 주세요'); return; }
       var eAmount = parseAmount(g('eAmount').value);
       var eDate = g('eDate').value;
       if (eAmount <= 0) { toast('금액을 입력해 주세요'); return; }
@@ -4607,6 +5016,7 @@ function createSyncEngine(options){
     } else if (m.type === 'account') {
       var aName = g('aName').value.trim();
       if (!aName) { toast('계좌 이름을 입력해 주세요'); return; }
+      if (moneyInputError(g('aOpening').value)) { toast('초기 잔액 수식을 확인해 주세요'); return; }
       var opening = parseAmount(g('aOpening').value);
       var note = g('aNote').value.trim();
       if (m.id) {
@@ -4620,6 +5030,7 @@ function createSyncEngine(options){
     } else if (m.type === 'adjust') {
       var acc2 = accountById(state.data, m.id);
       if (!acc2) return;
+      if (moneyInputError(g('adjAmount').value)) { toast('잔액 수식을 확인해 주세요'); return; }
       var target = parseAmount(g('adjAmount').value);
       var cur = accountBalance(acc2, state.data);
       var delta = target - cur;
@@ -4627,6 +5038,35 @@ function createSyncEngine(options){
         state.data.adjusts.push({ id: uid(), accountId: acc2.id, date: ymd(today()), delta: delta, memo: g('adjNote').value.trim() || '잔액 수정' });
       }
       toast(delta === 0 ? '이미 잔액이 맞아요' : '잔액을 ' + wonUnit(target) + '으로 맞췄어요');
+    } else if (m.type === 'stock') {
+      var stName = g('stName').value.trim();
+      if (!stName) { toast('종목명을 입력해 주세요'); return; }
+      var stCheck = [['stAvg', '평균 매수가'], ['stPrice', '현재가'], ['stDivAmount', '주당 배당금']];
+      for (var si = 0; si < stCheck.length; si++){
+        var stEl = g(stCheck[si][0]);
+        if (stEl && moneyInputError(stEl.value)) { toast(stCheck[si][1] + ' 수식을 확인해 주세요'); return; }
+      }
+      var stQty = parseQty(g('stQty').value);
+      if (!stQty) { toast('보유 수량을 입력해 주세요'); return; }
+      var sp = normalizeStock({
+        id: m.id || uid(),
+        kind: g('stKind') ? g('stKind').value.trim() : '',
+        name: stName,
+        qty: stQty,
+        avgPrice: parseAmount(g('stAvg').value),
+        price: parseAmount(g('stPrice').value),
+        divCycle: g('stDivCycle').value,
+        divMode: g('stDivMode').value,
+        divAmount: parseAmount(g('stDivAmount').value)
+      });
+      if (m.id) {
+        var stx = (state.data.stocks || []).find(function(x){ return x.id === m.id; });
+        if (stx) Object.keys(sp).forEach(function(k){ stx[k] = sp[k]; });
+        toast('종목을 수정했어요');
+      } else {
+        state.data.stocks.push(sp);
+        toast('종목을 추가했어요');
+      }
     } else if (m.type === 'cardBilling') {
       var cbMethods = m.method ? [m.method] : methodList(state.data);
       cbMethods.forEach(function(mm, idx){
@@ -4997,6 +5437,17 @@ function createSyncEngine(options){
       case 'edit-entry': openModal('entry', id); break;
       case 'edit-account': openModal('account', id); break;
       case 'adjust-account': openModal('adjust', id); break;
+      case 'add-stock': openModal('stock'); break;
+      case 'edit-stock': openModal('stock', id); break;
+      case 'delete-stock': {
+        var dstId = id || (state.modal && state.modal.id);
+        var dst = (state.data.stocks || []).find(function(x){ return x.id === dstId; });
+        if (dst && confirm('"' + dst.name + '" 종목을 삭제할까요?')) {
+          state.data.stocks = state.data.stocks.filter(function(x){ return x.id !== dst.id; });
+          persist(); closeModal(); renderAll(); toast('삭제했어요');
+        }
+        break;
+      }
 
       case 'toggle-fixed': {
         var f = state.data.fixed.find(function(x){ return x.id === id; });
@@ -5080,7 +5531,7 @@ function createSyncEngine(options){
         }
         break;
       case 'reset-all':
-        if (confirm('정말 전체 초기화할까요?\n모든 내역·고정지출·구독·할부·계좌가 지워집니다.')) {
+        if (confirm('정말 전체 초기화할까요?\n모든 내역·고정지출·구독·할부·계좌·주식이 지워집니다.')) {
           state.data = emptyData();
           state.entryFilter = { mode:'all', method:'' };
           persist(); closeModal(); renderAll(); toast('전체 초기화했어요');
@@ -5186,6 +5637,7 @@ function createSyncEngine(options){
           var amt = parseAmount(amtEl ? amtEl.value : '');
           var months = Math.max(1, Math.min(120, Number(moEl && moEl.value) || 1));
           if (amt > 0 && amtEl) amtEl.value = won(newMode === 'total' ? amt * months : Math.round(amt / months));
+          if (amtEl) clearMoneyPreview('iAmount');
           state.modal.mode = newMode;
           var segEl = document.getElementById('instModeSeg');
           if (segEl) Array.prototype.slice.call(segEl.children).forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-inst-mode') === newMode); });
@@ -5198,16 +5650,31 @@ function createSyncEngine(options){
     });
 
     document.addEventListener('input', function(ev){
-      var money = ev.target.closest ? ev.target.closest('[data-money]') : null;
-      if (money) {
-        var digits = money.value.replace(/[^\d]/g, '').slice(0, 12);
-        money.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+      var t = ev.target;
+      var exprEl = closestByAttr(t, 'data-money-expr');
+      if (exprEl){
+        var rawExpr = String(exprEl.value == null ? '' : exprEl.value);
+        if (!moneyExprHasOp(rawExpr)){
+          /* 수식이 아닌 숫자만 칠 때는 예전처럼 천단위 콤마를 붙여 준다 */
+          var digitsOnly = rawExpr.replace(/[^\d]/g, '').slice(0, 12);
+          var pretty = digitsOnly ? won(Number(digitsOnly)) : '';
+          if (pretty !== exprEl.value) exprEl.value = pretty;
+        }
+        updateMoneyPreview(exprEl);
+      } else {
+        var money = t && t.closest ? t.closest('[data-money]') : null;
+        if (money) {
+          var digits = money.value.replace(/[^\d]/g, '').slice(0, 12);
+          money.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+        }
       }
-      if (ev.target.id === 'iAmount' || ev.target.id === 'iMonths') updateInstHelper();
-      if (ev.target.id === 'entryAmount' || ev.target.id === 'entryInstMonthsCustom') updateEntryInstHint();
+      if (t.id === 'iAmount' || t.id === 'iMonths') updateInstHelper();
+      if (t.id === 'entryAmount' || t.id === 'entryInstMonthsCustom') updateEntryInstHint();
+      if (/^st(Qty|Avg|Price|DivAmount|DivCycle|DivMode)$/.test(t.id || '')) updateStockPreview();
     });
 
     document.addEventListener('change', function(ev){
+      if (ev.target.id === 'stDivCycle' || ev.target.id === 'stDivMode') { updateStockPreview(); return; }
       if (ev.target.id === 'entryMethod') {
         var m = ev.target.value;
         var aSel = document.getElementById('entryAccount');
