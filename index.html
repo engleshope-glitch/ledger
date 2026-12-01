@@ -108,11 +108,6 @@ h1,h2,h3,p{margin:0}
 .subnav button{flex:1;padding:10px 2px;border-radius:13px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;letter-spacing:-.02em;transition:.16s}
 .subnav button.on{background:var(--seg);color:var(--accent-2);font-weight:800}
 
-/* 카드 머리: 좁은 화면에서 긴 요약은 제목 아래로 내려 왼쪽 정렬 */
-@media (max-width:560px){
-  .card-h .sub{text-align:left;margin-left:0}
-}
-
 /* hero */
 .hero{position:relative;overflow:hidden;border-radius:22px;padding:20px 18px 18px;color:var(--text);background:radial-gradient(130% 110% at 100% 0%,var(--accent-soft) 0%,var(--card) 52%);border:1px solid var(--card-line);box-shadow:var(--shadow)}
 .eyebrow{font-size:12px;font-weight:700;letter-spacing:-.01em;color:var(--muted)}
@@ -136,6 +131,10 @@ h1,h2,h3,p{margin:0}
 .card-h h2{font-size:16px;font-weight:800;letter-spacing:-.025em;flex:none}
 .card-h .sub{font-size:11.5px;color:var(--muted);font-weight:600;padding-top:2px;flex:none;max-width:100%;margin-left:auto;text-align:right;line-height:1.45;white-space:normal}
 .card-note{font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.55;font-weight:600}
+/* 카드 머리: 좁은 화면에서 긴 요약은 제목 아래로 내려 왼쪽 정렬 */
+@media (max-width:560px){
+  .card-h .sub{text-align:left;margin-left:0}
+}
 
 /* composition */
 .comp{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--card-2);margin:2px 0 12px;gap:2px}
