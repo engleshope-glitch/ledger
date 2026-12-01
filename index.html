@@ -660,7 +660,7 @@ textarea.input{height:auto;min-height:46px;padding:11px 12px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.7';
+var APP_VERSION = '2.8';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1137,11 +1137,20 @@ function monthTotals(entries){
   out.net = out.income - out.expense;
   return out;
 }
+/* ---------- 달력 표시 기준일 ----------
+   달력은 아직 결제일이 오지 않은 고정지출·구독·할부 회차를 미리 기입하지 않는다.
+   todayYmd 를 따로 넘기지 않으면 오늘(로컬 YYYY-MM-DD)을 기준일로 쓴다. */
+function todayYmdLocal(){ return ymd(new Date()); }
+function onlyDueBy(lines, todayYmd){
+  var lim = String(todayYmd || '').slice(0, 10) || todayYmdLocal();
+  return (lines || []).filter(function(it){ return String(it.date || '') <= lim; });
+}
 /* ---------- 달력에 함께 표시하는 고정지출·구독·할부 월 회차 ----------
    달력은 실제 달(1일~말일) 기준이라, 그 달의 결제일에 한 번씩 잡는다.
    31일 결제는 2월·4월처럼 짧은 달에서 그 달 말일로 보정한다.
-   할부는 결산과 같은 회차 계산(instAmountForKey)을 쓰고, 원거래 원금은 여전히 빼 둔다. */
-function calExtrasForMonth(data, ym){
+   할부는 결산과 같은 회차 계산(instAmountForKey)을 쓰고, 원거래 원금은 여전히 빼 둔다.
+   결제일이 기준일(오늘)을 넘는 회차는 달력에 넣지 않는다 — 그날이 되면 나타난다. */
+function calExtrasForMonth(data, ym, todayYmd){
   var p = parseYm(ym);
   var key = ymKey(p.y, p.m);
   var last = daysInMonth(p.y, p.m);
@@ -1177,7 +1186,7 @@ function calExtrasForMonth(data, ym){
       nth: Math.min(total, Math.max(1, nth)), total: total
     });
   });
-  return out;
+  return onlyDueBy(out, todayYmd);
 }
 /* 날짜(YYYY-MM-DD)별로 묶은 고정·구독·할부 회차 */
 function groupExtraByDay(lines){
@@ -1191,8 +1200,8 @@ function groupExtraByDay(lines){
   });
   return map;
 }
-function calExtraByDay(data, ym){
-  return groupExtraByDay(calExtrasForMonth(data, ym));
+function calExtraByDay(data, ym, todayYmd){
+  return groupExtraByDay(calExtrasForMonth(data, ym, todayYmd));
 }
 function calExtraSum(byDay){
   var sum = { fixed:0, sub:0, installment:0, total:0, count:0 };
@@ -1264,8 +1273,9 @@ function calCycleGrid(key){
 }
 /* 결산 주기 안의 고정지출·구독·할부 회차 — 결산 집계(computeCycle·주별)와 같은 날짜 계산을 쓴다.
    결제일 15일 이상은 시작 월, 14일 이하면 다음 월로 잡아 11.13~12.14 같은 두 달 주기에서도
-   항목마다 정확히 한 번씩만 들어가게 한다. */
-function calCycleExtras(data, key){
+   항목마다 정확히 한 번씩만 들어가게 한다.
+   결제일이 기준일(오늘)을 넘는 회차는 월간 달력과 마찬가지로 넣지 않는다. */
+function calCycleExtras(data, key, todayYmd){
   var r = cycleRange(key);
   var s = startOfDay(r.start), e = startOfDay(r.end);
   var out = [];
@@ -1302,10 +1312,10 @@ function calCycleExtras(data, key){
       nth: Math.min(total, Math.max(1, nth)), total: total
     });
   });
-  return out;
+  return onlyDueBy(out, todayYmd);
 }
-function calCycleExtraByDay(data, key){
-  return groupExtraByDay(calCycleExtras(data, key));
+function calCycleExtraByDay(data, key, todayYmd){
+  return groupExtraByDay(calCycleExtras(data, key, todayYmd));
 }
 
 function computeCycle(key, data, today){
@@ -3360,11 +3370,12 @@ function createSyncEngine(options){
     var entries = mode === 'cycle' ? entriesInCycle(state.data, calCycleKeyNow()) : entriesInMonth(state.data, state.calMonth);
     var totals = dayTotals(entries);
     var mt = monthTotals(entries);
-    var extras = mode === 'cycle' ? calCycleExtraByDay(state.data, calCycleKeyNow()) : calExtraByDay(state.data, state.calMonth);
+    var todayKey = ymd(today());
+    /* 결제일이 오늘 이하인 고정지출·구독·할부 회차만 달력에 올린다(미래 결제일은 그날이 되면 표시) */
+    var extras = mode === 'cycle' ? calCycleExtraByDay(state.data, calCycleKeyNow(), todayKey) : calExtraByDay(state.data, state.calMonth, todayKey);
     var exSum = calExtraSum(extras);
     var periodExpense = mt.expense + exSum.total;
     var periodNet = mt.income - periodExpense;
-    var todayKey = ymd(today());
     var lo, hi;
     if (mode === 'cycle'){ lo = ymd(g.start); hi = ymd(g.end); }
     else {
@@ -3446,8 +3457,8 @@ function createSyncEngine(options){
         ].filter(Boolean).join(' · ') + '</div>'
       : '') +
     (mode === 'cycle'
-      ? '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부 회차는 이 결산 주기의 결제일에 한 번씩 들어가요.</div>'
-      : '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부 월 회차는 결제일에 함께 표시돼요.</div>');
+      ? '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일이 되면 이 결산 주기 달력에 표시돼요. 결산 탭은 이번 주기 예정분까지 더해 계산해요.</div>'
+      : '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일이 되면 달력에 표시돼요.</div>');
 
     var dayHtml;
     if (!state.calDay){
