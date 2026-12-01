@@ -442,6 +442,12 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .srow-grid b.neg{color:var(--neg)}
 .srow-act{display:flex;gap:7px;margin-top:11px}
 .srow-act .btn{flex:1}
+/* 시세 자동 반영 줄 — 기준 시각 배지와 새로고침 버튼 */
+.quote-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}
+.quote-bar .qstamp{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--accent-2);background:var(--accent-soft);border-radius:999px;padding:4px 9px;white-space:nowrap;letter-spacing:-.01em}
+.quote-bar .qstamp.is-stale{color:var(--muted);background:var(--card-3)}
+.quote-bar .btn{flex:none}
+.srow-sub .st-ticker{font-weight:800;color:var(--accent-2)}
 .stock-preview{margin-top:4px;padding:11px 13px;border-radius:14px;background:var(--card-3);font-size:11.5px;font-weight:600;color:var(--sub);line-height:1.6}
 .stock-preview b{font-weight:800;color:var(--text)}
 .stock-preview b.pos{color:var(--pos)}
@@ -754,7 +760,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.16';
+var APP_VERSION = '2.17';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2408,6 +2414,7 @@ function normalizeStock(s){
     id: s.id || uid(),
     kind: String(s.kind == null ? '' : s.kind).slice(0, 20),
     name: String(s.name == null ? '' : s.name).slice(0, 40),
+    ticker: String(s.ticker == null ? '' : s.ticker).replace(/\s+/g, '').slice(0, 20),
     qty: qty, avgPrice: avg, price: price,
     divCycle: cycle, divMode: mode,
     divAmount: divAmount > 0 ? divAmount : 0
@@ -2481,6 +2488,83 @@ function includeStocksInAsset(data){
 function totalAssetValue(data, cashBalance){
   var cash = Number(cashBalance) || 0;
   return includeStocksInAsset(data) ? cash + stocksSummary(data).evalValue : cash;
+}
+/* ---------- 시세 자동 반영 (quotes.json) ----------
+   깃허브 액션이 평일 장중·장마감마다 종목코드만 조회해 quotes.json 을 갱신한다.
+   앱은 그 파일에서 종목코드(ticker)가 같은 종목의 현재가만 바꾼다.
+   수량·평균 매수가·평입금액은 앱 안(내 저장소·클라우드)에만 있고 quotes.json 에는 없다. */
+var QUOTES_URL = './quotes.json';
+var QUOTES_CACHE_KEY = 'jinhyun.ledger.quotes.v1';
+function normalizeTicker(t){ return String(t == null ? '' : t).replace(/\s+/g, '').toUpperCase(); }
+/* quotes.json 모양을 앱이 믿고 쓸 수 있게 다듬는다 — 이상한 값은 버린다 */
+function normalizeQuotesModel(model){
+  if (!model || typeof model !== 'object' || Array.isArray(model)) return null;
+  var raw = model.quotes;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  var usdKrw = Number(model.usdKrw);
+  usdKrw = isFinite(usdKrw) && usdKrw > 0 ? Math.round(usdKrw * 100) / 100 : 0;
+  var quotes = {};
+  Object.keys(raw).forEach(function(k){
+    var v = raw[k];
+    if (!v || typeof v !== 'object') return;
+    var price = Number(v.price);
+    if (!isFinite(price) || price <= 0) return;
+    var rate = Number(v.changeRate);
+    var key = normalizeTicker(k);
+    if (!key) return;
+    quotes[key] = {
+      ticker: String(k),
+      price: price,
+      currency: String(v.currency == null ? 'KRW' : v.currency).toUpperCase(),
+      name: String(v.name == null ? '' : v.name).slice(0, 60),
+      changeRate: isFinite(rate) ? Math.round(rate * 100) / 100 : 0
+    };
+  });
+  return { updatedAt: String(model.updatedAt == null ? '' : model.updatedAt), usdKrw: usdKrw, quotes: quotes };
+}
+/* 시세 한 숫자를 앱의 원화 현재가로 — 달러 종목은 원/달러 환율을 곱한다 */
+function quoteKrwPrice(quote, model){
+  if (!quote) return 0;
+  if (quote.currency === 'USD'){
+    var rate = Number(model && model.usdKrw) || 0;
+    if (!(rate > 0)) return 0;              /* 환율을 모르면 원화로 바꾸지 않는다 */
+    return Math.round(quote.price * rate);
+  }
+  if (quote.currency === 'KRW') return Math.round(quote.price);
+  return 0;
+}
+/* 종목코드가 같은 보유 종목의 현재가를 시세로 바꾼다. 반영한 종목 수를 돌려준다. */
+function applyQuotes(data, model){
+  var m = (model && model.quotes) ? model : normalizeQuotesModel(model);
+  if (!data || !Array.isArray(data.stocks) || !m) return 0;
+  var n = 0;
+  data.stocks.forEach(function(s){
+    var key = normalizeTicker(s && s.ticker);
+    if (!key) return;
+    var q = m.quotes[key];
+    if (!q) return;
+    var price = quoteKrwPrice(q, m);
+    if (price > 0){ s.price = price; n++; }
+  });
+  return n;
+}
+/* 등록한 종목 중 시세를 받을 수 있는(종목코드가 있는) 종목 수 */
+function tickerCount(data){
+  var list = (data && Array.isArray(data.stocks)) ? data.stocks : [];
+  return list.filter(function(s){ return !!normalizeTicker(s && s.ticker); }).length;
+}
+/* quotes.json 의 updatedAt 을 'MM/DD HH:MM'(한국 시간)으로 */
+function quoteStampText(iso){
+  var s = String(iso == null ? '' : iso);
+  var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(s);
+  if (!m) return '';
+  var off = /([+-])(\d{2}):?(\d{2})$/.exec(s);
+  var offMin = off ? (off[1] === '-' ? -1 : 1) * (Number(off[2]) * 60 + Number(off[3])) : 0;
+  var total = Number(m[4]) * 60 + Number(m[5]) - offMin + 9 * 60;
+  var shift = Math.floor(total / 1440);
+  total -= shift * 1440;
+  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + shift);
+  return pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) + ' ' + pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
 }
 
 /* ---------- sample (generic, replaceable) ---------- */
@@ -2955,7 +3039,8 @@ function createSyncEngine(options){
     openWeek: null,
     openDate: false,
     storageOk: true,
-    storageMode: 'local'
+    storageMode: 'local',
+    quotes: null                /* quotes.json 에서 받은 시세 (수량·금액은 없고 종목코드별 현재가만) */
   };
 
   function meta(){ return state.data.meta; }
@@ -3008,6 +3093,8 @@ function createSyncEngine(options){
     onStatus: function(){ renderSyncUI(); },
     onRemoteApplied: function(){
       state.cycle = cycleKeyForDate(today());
+      /* 다른 기기에서 받은 자료에도 지금 시세를 다시 얹는다 */
+      applyQuotes(state.data, state.quotes);
       persist();
       renderAll();
     }
@@ -3678,7 +3765,8 @@ function createSyncEngine(options){
       '<div class="srow-top"><div class="srow-name">' + esc(s.name) +
         (s.kind ? '<span class="badge">' + esc(s.kind) + '</span>' : '') + '</div>' +
         '<div class="srow-val num">' + wonUnit(n.evalValue) + '</div></div>' +
-      '<div class="srow-sub">' + fmtQty(n.qty) + '주 × ' + wonUnit(n.price) + ' · 평균 ' + wonUnit(n.avgPrice) + '</div>' +
+      '<div class="srow-sub">' + fmtQty(n.qty) + '주 × ' + wonUnit(n.price) + ' · 평균 ' + wonUnit(n.avgPrice) +
+        (s.ticker ? ' · <span class="st-ticker">' + esc(s.ticker) + '</span>' : '') + '</div>' +
       '<div class="srow-grid">' +
         '<div><span>매입금액</span><b class="num">' + wonUnit(n.cost) + '</b></div>' +
         '<div><span>평가손익</span><b class="num ' + cls + '">' + signWon(n.pnl) + '</b></div>' +
@@ -3690,6 +3778,78 @@ function createSyncEngine(options){
         '<button class="btn btn-sm" data-action="edit-stock" data-id="' + esc(s.id) + '">수정</button>' +
         '<button class="btn btn-sm" data-action="delete-stock" data-id="' + esc(s.id) + '">삭제</button>' +
       '</div></div>';
+  }
+  /* ---------- 시세 자동 반영 (quotes.json) ----------
+     앱을 열 때와 🔄 버튼을 눌렀을 때 quotes.json 을 읽어 종목코드가 같은 종목의 현재가만 바꾼다. */
+  var quotesLoading = false;
+  function quoteMatchCount(model){
+    model = model || state.quotes;
+    if (!model) return 0;
+    var n = 0;
+    (state.data.stocks || []).forEach(function(s){
+      var key = normalizeTicker(s && s.ticker);
+      if (key && model.quotes[key]) n++;
+    });
+    return n;
+  }
+  function quoteBarHtml(){
+    if (!tickerCount(state.data)) return '';
+    var stamp = state.quotes ? quoteStampText(state.quotes.updatedAt) : '';
+    var matched = quoteMatchCount();
+    var badge = stamp
+      ? '<span class="qstamp">🕘 시세 기준: ' + esc(stamp) + (matched ? ' · ' + matched + '종목' : '') + '</span>'
+      : '<span class="qstamp is-stale">시세 아직 없음</span>';
+    return '<div class="quote-bar">' + badge +
+      '<button class="btn btn-sm" data-action="refresh-quotes">🔄 시세 업데이트</button></div>';
+  }
+  /* 받은 시세를 앱에 반영하고 마지막 값을 캐시해 둔다 (다음에 열 때·오프라인일 때 바로 씀) */
+  function ingestQuotes(raw, opts){
+    opts = opts || {};
+    var model = normalizeQuotesModel(raw);
+    if (!model) return -1;                       /* 파일을 못 읽음 */
+    state.quotes = model;
+    try { storeSet(QUOTES_CACHE_KEY, JSON.stringify(model)); } catch (e) {}
+    var n = applyQuotes(state.data, model);
+    if (opts.render !== false) renderAll();
+    return n;
+  }
+  function finishQuotes(raw, manual){
+    var n = ingestQuotes(raw);
+    if (!manual) return n;
+    if (n > 0) toast('시세를 ' + n + '종목에 반영했어요');
+    else if (n === 0) toast(tickerCount(state.data) ? '받은 시세에 맞는 종목코드가 없어요' : '종목코드가 있는 종목이 없어요');
+    else toast('시세 파일을 읽지 못했어요');
+    return n;
+  }
+  function quotesTransport(url){
+    if (typeof fetch !== 'function') return null;
+    try { return fetch(url, { cache: 'no-store' }); } catch (e) { return null; }
+  }
+  function fetchQuotes(opts){
+    opts = opts || {};
+    var manual = !!opts.manual;
+    if (quotesLoading){ if (manual) toast('시세를 받는 중이에요'); return; }
+    var url = QUOTES_URL + '?t=' + Date.now();
+    var res = null;
+    try { res = (opts.transport || quotesTransport)(url); } catch (e) { res = null; }
+    if (res === null || res === undefined){
+      if (manual) toast(typeof fetch === 'function' ? '시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요' : '이 브라우저에서는 시세를 불러올 수 없어요');
+      return;
+    }
+    /* 검사·오프라인 용: 전송기가 이미 JSON/문자열을 돌려주면 바로 반영한다 */
+    if (!res || typeof res.then !== 'function'){ finishQuotes(res, manual); return; }
+    quotesLoading = true;
+    var clear = function(){ quotesLoading = false; };
+    res.then(function(r){
+      if (r && r.ok === false) throw new Error('시세 응답 ' + r.status);
+      return (r && typeof r.json === 'function') ? r.json() : r;
+    }).then(function(raw){
+      clear();
+      finishQuotes(raw, manual);
+    }, function(){
+      clear();
+      if (manual) toast('시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요');
+    });
   }
   function stocksCardHtml(){
     var list = state.data.stocks || [];
@@ -3704,14 +3864,16 @@ function createSyncEngine(options){
       '<div><span>월 평균 배당</span><b class="num pos">' + wonUnit(ss.monthlyDiv) + '</b></div>' +
       '</div>';
     return '<div class="card" id="stockCard"><div class="card-h"><h2>📈 주식 · 배당주</h2><span class="sub">' + list.length + '종목</span></div>' +
-      (list.length ? sum + list.map(stockRowHtml).join('')
+      (list.length ? sum + quoteBarHtml() + list.map(stockRowHtml).join('')
         : '<div class="empty"><div class="e-ico">📈</div><div class="e-t">등록한 주식이 없어요</div><div class="e-s">보유 종목과 배당을 넣어 두면 평가금액·예상 배당을 함께 봅니다.</div></div>') +
       '<button class="btn btn-soft btn-block" data-action="add-stock" style="margin-top:12px">' + ICO.plus + ' 종목 추가</button>' +
       '<div class="hint" style="margin-top:10px">평가금액은 수량 × 현재가, 평가손익은 평가금액 − 매입금액(수량 × 평균 매수가)입니다. ' +
         '배당은 세전 기준이고, 월·분기·반기배당은 1회 주당 배당금 × 연간 지급 횟수로 연 배당금을 계산합니다. ' +
         '주당 배당금을 모르면 배당 입력에서 「월 배당금(총액)」(또는 1회 수령 총액·연 배당금 총액)을 골라 받는 금액만 넣어도 됩니다. ' +
         '주식 평가금액은 위 총 자산에 기본으로 넣지 않고(「총 자산에 주식 포함」을 켜면 더해집니다) 이 섹션에서는 항상 따로 보여 줍니다. ' +
-        '지출·결산·달력 합계와도 섞이지 않습니다.</div></div>';
+        '지출·결산·달력 합계와도 섞이지 않습니다.<br>' +
+        '종목코드를 넣어 둔 종목은 깃허브 액션이 평일 09:30 · 12:00 · 15:45와 미국장 마감(06:30)에 시세를 받아 현재가에 자동으로 반영합니다. ' +
+        '시세 파일에는 종목코드와 현재가만 있고 수량·매입가·금액은 들어가지 않습니다.</div></div>';
   }
   /* 배당 입력 방식을 바꿀 때 금액 칸의 이름·안내·예시도 함께 바꿔 준다.
      「월 배당금(총액)」을 고르면 칸 이름이 '월 배당금 (총액)'이 되어 바로 총액을 칠 수 있다. */
@@ -4791,7 +4953,7 @@ function createSyncEngine(options){
 
   function stockForm(s){
     var isNew = !s;
-    s = s || { kind:'', name:'', qty:'', avgPrice:'', price:'', divCycle:'none', divMode:'per', divAmount:'' };
+    s = s || { kind:'', name:'', ticker:'', qty:'', avgPrice:'', price:'', divCycle:'none', divMode:'per', divAmount:'' };
     var kindPick = ['ISA','종합위탁','연금저축','일반'].map(function(k){ return '<option value="' + k + '"></option>'; }).join('');
     var divPick = DIV_CYCLES.map(function(d){
       return '<option value="' + d.key + '"' + (d.key === s.divCycle ? ' selected' : '') + '>' + d.label + '</option>';
@@ -4804,6 +4966,7 @@ function createSyncEngine(options){
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       field('구분 · 계좌', '<input class="input" id="stKind" maxlength="20" list="stockKindList" placeholder="ISA, 종합위탁, 연금저축, 일반" value="' + esc(s.kind) + '"><datalist id="stockKindList">' + kindPick + '</datalist>', '자유롭게 적어도 됩니다 (예: ISA, 종합위탁, 연금저축, 일반).') +
       field('종목명', '<input class="input" id="stName" maxlength="40" placeholder="예: TIGER 미국배당다우존스" value="' + esc(s.name) + '">') +
+      field('종목코드 (선택)', '<input class="input" id="stTicker" maxlength="20" placeholder="예: 005930 · 458730 · SCHD" value="' + esc(s.ticker) + '">', '국내는 6자리 코드, 미국은 티커(SCHD)를 넣으면 평일 장중·장마감 시세를 자동으로 받아 현재가에 반영합니다. 비워 두면 위에서 적은 현재가를 그대로 씁니다.') +
       '<div class="form-grid">' +
         field('보유 수량 (주)', '<input class="input num" id="stQty" inputmode="decimal" placeholder="예: 10 또는 10.5" value="' + (s.qty ? fmtQty(s.qty) : '') + '">') +
         field('평균 매수가', moneyInput('stAvg', s.avgPrice ? won(s.avgPrice) : '')) +
@@ -5330,6 +5493,7 @@ function createSyncEngine(options){
         id: m.id || uid(),
         kind: g('stKind') ? g('stKind').value.trim() : '',
         name: stName,
+        ticker: g('stTicker') ? g('stTicker').value : '',
         qty: stQty,
         avgPrice: parseAmount(g('stAvg').value),
         price: parseAmount(g('stPrice').value),
@@ -5727,6 +5891,7 @@ function createSyncEngine(options){
       case 'adjust-account': openModal('adjust', id); break;
       case 'add-stock': openModal('stock'); break;
       case 'edit-stock': openModal('stock', id); break;
+      case 'refresh-quotes': fetchQuotes({ manual: true }); break;
       case 'delete-stock': {
         var dstId = id || (state.modal && state.modal.id);
         var dst = (state.data.stocks || []).find(function(x){ return x.id === dstId; });
@@ -6074,6 +6239,13 @@ function createSyncEngine(options){
   function init(){
     var loaded = loadData();
     state.data = loaded || emptyData();
+    /* 지난번에 받아 둔 시세가 있으면 먼저 얹어 두고, 네트워크가 되면 새 시세로 바꾼다 */
+    var cachedQuotes = null;
+    try { var rawQuotes = storeGet(QUOTES_CACHE_KEY); if (rawQuotes) cachedQuotes = JSON.parse(rawQuotes); } catch (e) { cachedQuotes = null; }
+    if (cachedQuotes){
+      state.quotes = normalizeQuotesModel(cachedQuotes);
+      if (state.quotes) applyQuotes(state.data, state.quotes);
+    }
     var savedView = storeGet(ENTRY_VIEW_KEY);
     var savedCalMode = storeGet(CAL_MODE_KEY);
     if (savedCalMode === 'calendar' || savedCalMode === 'month' || savedCalMode === 'cycle'){
@@ -6092,6 +6264,7 @@ function createSyncEngine(options){
     renderSyncUI();
     if (Sync) Sync.start();
     if (!state.storageOk) toast('이 브라우저에서는 저장이 안 될 수 있어요');
+    fetchQuotes();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

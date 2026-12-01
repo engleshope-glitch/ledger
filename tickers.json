@@ -1,0 +1,5 @@
+[
+  { "ticker": "005930", "market": "KR", "name": "삼성전자" },
+  { "ticker": "458730", "market": "KR", "name": "TIGER 미국배당다우존스" },
+  { "ticker": "SCHD", "market": "US", "name": "Schwab US Dividend Equity ETF" }
+]
