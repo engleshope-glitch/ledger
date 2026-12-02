@@ -298,6 +298,19 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .chip.on{border-color:transparent;background:var(--accent-soft);color:var(--accent-2);font-weight:800}
 .fsel{height:36px;border-radius:999px;border:1px solid transparent;background:var(--card-2);padding:0 10px;font-size:12px;font-weight:700;color:var(--sub);max-width:150px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip.cfg{padding:8px 9px;font-size:12px;line-height:1;color:var(--muted)}
+/* 집중 집계 · 빠른 필터 분류 고르기 */
+.card-tools{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto}
+.card-tools .sub{margin-left:0;padding-top:0}
+.pick-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pick-chip{position:relative;display:inline-flex;align-items:center;gap:5px;padding:9px 13px;border-radius:999px;border:1px solid transparent;background:var(--card-2);font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer;transition:.15s;user-select:none}
+.pick-chip input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+.pick-chip.on{background:var(--accent-soft);color:var(--accent-2);border-color:rgba(49,130,246,.35);font-weight:800}
+.pick-rows{display:flex;flex-direction:column}
+.pick-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:13px 2px;border-top:1px solid var(--card-line);font-size:14px;font-weight:700;color:var(--text)}
+.pick-row:first-child{border-top:0}
+.pick-row.on{color:var(--accent-2)}
+.pick-row .pg-ck{color:var(--accent);font-weight:800}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 17px;border-radius:14px;font-size:15px;font-weight:700;letter-spacing:-.02em;border:0;background:var(--card-2);color:var(--text);white-space:nowrap;transition:transform .1s,background .15s}
 .btn svg{width:18px;height:18px;flex:none}
 .btn:active{transform:scale(.985)}
@@ -740,7 +753,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
       <div class="logo">₩</div>
       <div>
         <div class="brand-t">가계부</div>
-        <div class="brand-s">15일 기준 결산 · 주별 · 카드별 · 계좌별</div>
+        <div class="brand-s" id="brandSub">15일 기준 결산 · 주별 · 카드별 · 계좌별</div>
       </div>
     </div>
     <div class="top-actions">
@@ -881,7 +894,8 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
         </div>
         <div class="filters" style="margin-bottom:8px">
           <button class="chip" data-action="filter-all" id="fChipAll">전체</button>
-          <button class="chip" data-action="filter-date" id="fChipDate">💕 데이트만</button>
+          <button class="chip" data-action="filter-quick" id="fChipDate">💕 데이트</button>
+          <button class="chip cfg" data-action="quick-pick" id="fChipQuickCfg" aria-label="빠른 필터 분류 바꾸기" title="빠른 필터 분류 바꾸기">⚙</button>
           <button class="chip" data-action="filter-transfer" id="fChipTransfer">⇄ 이체만</button>
           <button class="chip" data-action="filter-all" id="fChipCat" hidden>분류</button>
           <select class="fsel" id="filterMethod" aria-label="결제수단 필터"></select>
@@ -916,10 +930,11 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 <script>
 'use strict';
 /* ==================== LOGIC START ==================== */
-var CYCLE_START_DAY = 15;
+var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~28, 31(말일). 설정에서 바뀐다 */
+var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.21';
+var APP_VERSION = '2.22';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1142,14 +1157,53 @@ function fmtDateShort(d){ return fmtMd(d) + ' (' + WEEKDAYS[d.getDay()] + ')'; }
 function fmtFullDate(d){ return d.getFullYear() + '.' + fmtMd(d) + ' (' + WEEKDAYS[d.getDay()] + ')'; }
 function sameYmd(a, b){ return !!a && !!b && ymd(a) === ymd(b); }
 
-/* ---------- 급여일 결산 주기 (15일 · 주말이면 직전 금요일) ---------- */
-/* 매월 15일이 결산 시작일. 15일이 토요일이면 14일(금), 일요일이면 13일(금)부터 시작한다. */
+/* ---------- 결산 주기 (기준일은 설정에서 고른다 · 기본 15일) ---------- */
+/* 매월 기준일이 결산 시작일. 기준일이 토요일이면 하루 앞(금), 일요일이면 이틀 앞(금)부터 시작한다.
+   기준일은 1~28일 또는 말일(31) — 말일은 그 달 마지막 날을 뜻한다. */
+function cycleStartDayOf(m){
+  var v = Number(m && m.cycleStartDay);
+  if (!isFinite(v) || !v) return CYCLE_START_DAY_DEFAULT;
+  v = Math.round(v);
+  if (v < 1) return CYCLE_START_DAY_DEFAULT;
+  if (v > 28) return 31;                 /* 29·30·31은 모두 말일로 본다 */
+  return v;
+}
+function cycleStartDayLabel(day){
+  var v = (day === undefined || day === null) ? CYCLE_START_DAY : Number(day);
+  return v >= 29 ? '말일' : (v + '일');
+}
+/* 결산 기간의 끝 쪽 날짜 이름 — '다음 달 N일' 처럼 쓴다 */
+function cycleEndDayLabel(){
+  if (CYCLE_START_DAY >= 29) return '말일 전날';
+  if (CYCLE_START_DAY === 1) return '말일';
+  return (CYCLE_START_DAY - 1) + '일';
+}
+function cyclePeriodHint(){
+  if (CYCLE_START_DAY === 1) return '결산은 매월 1일부터 그 달 말일까지입니다. 달력의 한 달과 같습니다.';
+  return '결산은 매월 ' + cycleStartDayLabel() + '부터 다음 달 ' + cycleEndDayLabel() +
+    '까지입니다. 기준일이 토요일이면 하루 앞(금), 일요일이면 이틀 앞(금)부터 시작합니다.';
+}
+function cyclePeriodShort(){
+  if (CYCLE_START_DAY === 1) return '매월 1일 ~ 말일';
+  return '매월 ' + cycleStartDayLabel() + '(주말이면 직전 금요일) ~ 다음 달 ' + cycleEndDayLabel();
+}
+/* 그 달의 결산 기준일(보정 전) — 말일은 그 달 마지막 날 */
+function cycleDayTarget(year, month){
+  var last = new Date(year, month, 0).getDate();
+  var day = CYCLE_START_DAY >= 29 ? last : CYCLE_START_DAY;
+  if (day > last) day = last;
+  if (day < 1) day = 1;
+  return new Date(year, month - 1, day);
+}
 function getPaydayStart(year, month){
-  var d = new Date(year, month - 1, 15);
+  var d = cycleDayTarget(year, month);
   var w = d.getDay();
-  if (w === 6) return new Date(year, month - 1, 14); // 토요일 → 14일(금)
-  if (w === 0) return new Date(year, month - 1, 13); // 일요일 → 13일(금)
-  return d;
+  var back = w === 6 ? 1 : (w === 0 ? 2 : 0);   /* 토요일 → 하루 앞, 일요일 → 이틀 앞 (금요일) */
+  if (!back) return d;
+  var shifted = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
+  /* 달을 넘어가면(1일·2일이 주말) 그 달 기준일 그대로 둔다 — 결산 달이 엉키지 않게 */
+  if (shifted.getMonth() !== d.getMonth()) return d;
+  return shifted;
 }
 function cycleStartDate(key){
   var p = parseYm(key);
@@ -1174,13 +1228,15 @@ function cycleKeyForDate(d){
 function cycleRange(key){
   var start = cycleStartDate(key);
   var end = cycleEndDate(key);
-  var shifted = start.getDate() !== CYCLE_START_DAY;
+  var p = parseYm(key);
+  var raw = cycleDayTarget(p.y, p.m);
+  var shifted = start.getTime() !== raw.getTime();
   return {
     key: key, start: start, end: end, shifted: shifted,
     label: start.getFullYear() + '.' + pad2(start.getMonth()+1) + '.' + pad2(start.getDate()) + ' ~ ' +
            end.getFullYear() + '.' + pad2(end.getMonth()+1) + '.' + pad2(end.getDate()),
     shortLabel: fmtMd(start) + ' ~ ' + fmtMd(end),
-    shiftNote: shifted ? ('15일이 주말이라 ' + fmtDateShort(start) + '부터 시작합니다') : '',
+    shiftNote: shifted ? (cycleStartDayLabel() + '이 주말이라 ' + fmtDateShort(start) + '부터 시작합니다') : '',
     title: start.getFullYear() + '년 ' + (start.getMonth()+1) + '월 결산'
   };
 }
@@ -1195,7 +1251,8 @@ function inRange(d, range){
 function dueMonthInCycle(day, key){
   var p = parseYm(key);
   var dd = Math.min(31, Math.max(1, Math.round(Number(day) || 1)));
-  if (dd >= CYCLE_START_DAY) return { y: p.y, m: p.m, day: dd, ym: ymKey(p.y, p.m) };
+  var raw = cycleDayTarget(p.y, p.m);
+  if (dd >= raw.getDate()) return { y: p.y, m: p.m, day: dd, ym: ymKey(p.y, p.m) };
   var n = parseYm(shiftYm(key, 1));
   return { y: n.y, m: n.m, day: dd, ym: ymKey(n.y, n.m) };
 }
@@ -1372,7 +1429,14 @@ function defaultMeta(){
     expenseCategories: clone(DEFAULT_EXPENSE_CATS),
     incomeCategories: clone(DEFAULT_INCOME_CATS),
     methods: DEFAULT_METHODS.slice(),
+    /* 옛 설정 — 집중 집계 분류 하나짜리 값. 새 설정(focusCategories)과 함께 남겨 둔다. */
     dateCategory: '데이트',
+    /* 결산 탭 집중 집계 카드에 모아 볼 분류 (여러 개 가능 · 빈 배열이면 카드 숨김) */
+    focusCategories: ['데이트'],
+    /* 내역 탭 빠른 필터 칩이 거를 분류 (null 이면 칩 숨김) — 집중 집계와 따로 저장된다 */
+    entryQuickCategory: '데이트',
+    /* 결산 기준일 (1~28, 31 = 말일) */
+    cycleStartDay: CYCLE_START_DAY_DEFAULT,
     savingCategory: '저축/투자',
     cardBilling: {},
     cards: {},
@@ -1381,6 +1445,17 @@ function defaultMeta(){
     /* 가계부 시작 주기('YYYY-MM'). 비우면 첫 기록이 속한 결산 주기로 자동 추론한다 */
     startCycle: ''
   };
+}
+/* 집중 집계 분류 목록 — 새 설정(focusCategories)이 있으면 그것을, 없으면 옛 dateCategory 를 읽는다. */
+function focusCategoriesOf(m){
+  m = m || {};
+  if (Array.isArray(m.focusCategories)){
+    return m.focusCategories.filter(function(k){ return typeof k === 'string' && k; });
+  }
+  if (Object.prototype.hasOwnProperty.call(m, 'dateCategory')){
+    return m.dateCategory === null ? [] : [String(m.dateCategory || '데이트')];
+  }
+  return ['데이트'];
 }
 function catList(meta, type){ return type === 'income' ? meta.incomeCategories : meta.expenseCategories; }
 function catInfo(meta, key, type){
@@ -1779,6 +1854,10 @@ function computeCycle(key, data, today, opts){
 
   var income = 0, variable = 0, saving = 0, dateTotal = 0, dateCount = 0, transferTotal = 0, transferCount = 0;
   var cats = {};
+  /* 집중 집계 카드가 모아 볼 분류 — 여러 개면 모두 더한다 */
+  var focusKeys = focusCategoriesOf(meta);
+  var focusOn = {};
+  focusKeys.forEach(function(k){ focusOn[k] = true; });
   function addCat(k, a){ if (!a) return; cats[k] = (cats[k] || 0) + a; }
 
   entries.forEach(function(e){
@@ -1788,7 +1867,7 @@ function computeCycle(key, data, today, opts){
     if (isInstEntry(e)) return;   /* 할부 원금: 회차 금액으로만 잡는다 */
     variable += amt;
     if (meta.savingCategory && e.category === meta.savingCategory) saving += amt;
-    if (meta.dateCategory && e.category === meta.dateCategory) { dateTotal += amt; dateCount++; }
+    if (focusOn[e.category]) { dateTotal += amt; dateCount++; }
     addCat(normCategory(meta, e.category, 'expense'), amt);
   });
 
@@ -1798,7 +1877,7 @@ function computeCycle(key, data, today, opts){
     var amt = Number(f.amount) || 0;
     fixedTotal += amt;
     if (meta.savingCategory && f.category === meta.savingCategory) saving += amt;
-    if (meta.dateCategory && f.category === meta.dateCategory) { dateTotal += amt; dateCount++; }
+    if (focusOn[f.category]) { dateTotal += amt; dateCount++; }
     addCat(normCategory(meta, f.category, 'expense'), amt);
   });
 
@@ -1818,7 +1897,7 @@ function computeCycle(key, data, today, opts){
       instLines.push({ item: i, amount: amt });
       instTotal += amt;
       if (meta.savingCategory && i.category === meta.savingCategory) saving += amt;
-      if (meta.dateCategory && i.category === meta.dateCategory) { dateTotal += amt; dateCount++; }
+      if (focusOn[i.category]) { dateTotal += amt; dateCount++; }
       addCat(normCategory(meta, i.category, 'expense'), amt);
     }
   });
@@ -1845,7 +1924,7 @@ function computeCycle(key, data, today, opts){
     totalExpense: totalExpense,
     balance: income - totalExpense,
     saving: saving, realExpense: totalExpense - saving,
-    dateTotal: dateTotal, dateCount: dateCount,
+    dateTotal: dateTotal, dateCount: dateCount, focusKeys: focusKeys,
     byCategory: byCategory,
     daysLeft: Math.max(0, daysBetween(t, range.end) + 1)
   };
@@ -2445,8 +2524,25 @@ function normalizeData(raw){
         if (acc) d.meta.cards[String(k)] = { type:'credit', account: acc };
       });
     }
-    d.meta.dateCategory = m.dateCategory === null ? null : (m.dateCategory || '데이트');
-    d.meta.dateCategory = m.dateCategory === null ? null : (m.dateCategory || '데이트');
+    /* 옛 설정(dateCategory 하나)은 집중 집계·빠른 필터의 기본값으로 옮겨 읽는다. */
+    if (Array.isArray(m.focusCategories)){
+      d.meta.focusCategories = m.focusCategories.filter(function(k){ return typeof k === 'string' && k; });
+      var knownCats = d.meta.expenseCategories.map(function(c){ return c.key; });
+      d.meta.focusCategories = d.meta.focusCategories.filter(function(k){ return knownCats.indexOf(k) >= 0; });
+    } else if (Object.prototype.hasOwnProperty.call(m, 'dateCategory')){
+      d.meta.focusCategories = m.dateCategory === null ? [] : [String(m.dateCategory || '데이트')];
+    }
+    if (Object.prototype.hasOwnProperty.call(m, 'entryQuickCategory')){
+      d.meta.entryQuickCategory = m.entryQuickCategory === null ? null : String(m.entryQuickCategory || '');
+    } else if (Object.prototype.hasOwnProperty.call(m, 'dateCategory')){
+      d.meta.entryQuickCategory = m.dateCategory === null ? null : String(m.dateCategory || '데이트');
+    }
+    if (d.meta.entryQuickCategory && !d.meta.expenseCategories.some(function(c){ return c.key === d.meta.entryQuickCategory; })){
+      d.meta.entryQuickCategory = null;
+    }
+    d.meta.cycleStartDay = cycleStartDayOf(m);
+    /* 옛 화면(v2.21 이하)과 백업 파일을 위해 한 분류짜리 값도 맞춰 둔다 */
+    d.meta.dateCategory = d.meta.focusCategories.length === 1 ? d.meta.focusCategories[0] : null;
     d.meta.savingCategory = m.savingCategory === null ? null : (m.savingCategory || '저축/투자');
     d.meta.includeStocksInAsset = m.includeStocksInAsset === true;
     /* 가계부 시작 주기 — 비었거나 형식이 틀리면 자동(첫 기록 기준)으로 둔다 */
@@ -2541,6 +2637,8 @@ function normalizeData(raw){
   if (Array.isArray(raw.stocks)){
     d.stocks = raw.stocks.filter(function(s){ return s && s.name; }).map(normalizeStock);
   }
+  /* 결산 기준일은 계산 곳곳에서 쓰는 전역 값이라, 자료를 읽을 때마다 새 설정으로 맞춘다 */
+  CYCLE_START_DAY = cycleStartDayOf(d.meta);
   return d;
 }
 
@@ -4267,37 +4365,52 @@ function cardAlertBodyTemplate(token){
 
   function dateShare(c){ return c.variable > 0 ? Math.round(c.dateTotal / c.variable * 100) : 0; }
 
-  function dateCard(c, prev){
-    var cat = meta().dateCategory;
-    if (!cat) {
-      return '<div class="card"><div class="card-h"><h2>💕 데이트 비용</h2></div>' +
-        '<div class="empty"><div class="e-ico">💕</div><div class="e-t">데이트 분류가 없어요</div>' +
-        '<div class="e-s">설정 › 항목 설정에서 지출 분류를 추가하면 여기에 자동으로 모아 보여드립니다.</div></div></div>';
+  /* 집중 집계 카드 머리 — 한 분류면 '💕 데이트 비용', 여러 분류면 '🎯 맞춤 집중 비용' */
+  function focusHead(){
+    var keys = focusCategoriesOf(meta());
+    if (!keys.length) return null;
+    if (keys.length > 1){
+      return { keys: keys, icon:'🎯', name:'맞춤 집중', title:'🎯 맞춤 집중 비용', body:'이번 결산 맞춤 집중 지출' };
     }
-    var list = c.expenseEntries.filter(function(e){ return e.category === cat; });
+    var key = keys[0];
+    var info = catInfo(meta(), key, 'expense');
+    var icon = key === '데이트' ? '💕' : info.icon;
+    return { keys: keys, icon: icon, name: key, title: icon + ' ' + key + ' 비용', body: '이번 결산 ' + key + ' 지출' };
+  }
+
+  function dateCard(c, prev){
+    var head = focusHead();
+    if (!head) return '';                    /* 설정에서 숨김 */
+    var on = {};
+    head.keys.forEach(function(k){ on[k] = true; });
+    var list = (c.expenseEntries || []).filter(function(e){ return on[e.category]; });
     var prevTotal = prev.dateTotal;
     var diff = prevTotal > 0 ? Math.round((c.dateTotal - prevTotal) / prevTotal * 100) : null;
     var vs = diff === null ? '지난 결산 기록 없음' : (diff === 0 ? '지난 결산과 같음' : '지난 결산 대비 ' + (diff > 0 ? '+' : '') + diff + '%');
     var listHtml = '';
     if (state.openDate && list.length) {
       listHtml = '<div class="list" style="margin-top:8px">' + list.slice(0, 8).map(function(e){
+        var info = catInfo(meta(), e.category, 'expense');
         return '<div class="row" data-action="edit-entry" data-id="' + esc(e.id) + '" role="button" tabindex="0">' +
-          '<div class="avatar">💗</div><div class="row-main"><div class="row-t">' + esc(e.memo || '데이트') + '</div>' +
-          '<div class="row-s">' + fmtDateShort(dateFromYmd(e.date)) + '<span class="sep">·</span>' + esc(e.method) + '</div></div>' +
+          '<div class="avatar">' + info.icon + '</div><div class="row-main"><div class="row-t">' + esc(e.memo || e.category) + '</div>' +
+          '<div class="row-s">' + fmtDateShort(dateFromYmd(e.date)) + '<span class="sep">·</span>' + esc(e.category) +
+            (e.method ? '<span class="sep">·</span>' + esc(e.method) : '') + '</div></div>' +
           '<div class="row-a num">' + wonUnit(e.amount) + '</div></div>';
       }).join('') + '</div>';
     }
-    return '<div class="card">' +
-      '<div class="card-h"><h2>💕 데이트 비용</h2><span class="sub">' + c.dateCount + '건</span></div>' +
+    return '<div class="card" id="focusCard">' +
+      '<div class="card-h"><h2>' + esc(head.title) + '</h2>' +
+        '<span class="card-tools"><span class="sub">' + c.dateCount + '건</span>' +
+        '<button class="icon-btn xs" type="button" data-action="focus-pick" aria-label="집중 집계 분류 바꾸기" title="집중 집계 분류 바꾸기">⚙</button></span></div>' +
       '<div class="mini-hero" style="border-radius:14px;padding:13px">' +
-        '<div><div class="mh-k">이번 결산 데이트 지출</div><div class="mh-v num">' + won(c.dateTotal) + '<small>원</small></div>' +
+        '<div><div class="mh-k">' + esc(head.body) + '</div><div class="mh-v num">' + won(c.dateTotal) + '<small>원</small></div>' +
           '<div class="hint" style="margin-top:3px">변동지출의 ' + dateShare(c) + '% · ' + vs + '</div></div>' +
-        '<div class="mh-side">💕<br>' + list.length + '건</div>' +
+        '<div class="mh-side">' + head.icon + '<br>' + list.length + '건</div>' +
       '</div>' +
       listHtml +
       '<div class="btn-row" style="margin-top:11px">' +
         '<button class="btn btn-sm" data-action="toggle-date">' + (state.openDate ? '목록 접기' : '목록 보기') + '</button>' +
-        '<button class="btn btn-sm btn-soft" data-action="filter-date">내역에서 보기</button>' +
+        '<button class="btn btn-sm btn-soft" data-action="filter-focus">내역에서 보기</button>' +
       '</div>' +
     '</div>';
   }
@@ -4309,10 +4422,10 @@ function cardAlertBodyTemplate(token){
         '<div class="e-s">내역 탭에서 첫 지출을 기록해 보세요.</div></div></div>';
     }
     var max = c.byCategory[0].amount || 1;
-    var dateCat = meta().dateCategory;
+    var focusKeys = focusCategoriesOf(meta());
     var rows = c.byCategory.map(function(cat){
       var share = c.totalExpense > 0 ? Math.round(cat.amount / c.totalExpense * 100) : 0;
-      var star = (dateCat && cat.key === dateCat) ? ' <span class="badge">데이트</span>' : '';
+      var star = focusKeys.indexOf(cat.key) >= 0 ? ' <span class="badge">집중</span>' : '';
       return '<div class="cat" role="button" tabindex="0" data-action="sum-cat" data-cat="' + esc(cat.key) + '" aria-label="' + esc(cat.key) + ' 분류별로 보기"><div class="cat-top"><span class="cat-name">' + cat.icon + ' ' + esc(cat.key) + star + '</span>' +
         '<span class="cat-amt">' + wonUnit(cat.amount) + '<small>' + share + '%</small></span></div>' +
         '<div class="cat-bar"><i style="width:' + Math.max(2, Math.round(cat.amount / max * 100)) + '%;background:' + cat.color + '"></i></div></div>';
@@ -4462,6 +4575,36 @@ function cardAlertBodyTemplate(token){
       '<div class="hint" style="margin-top:8px">분류를 크게 보니 한 번에 골라집니다. 순서·이름·아이콘은 설정 › 항목 설정에서 바꿀 수 있어요.</div>';
   }
 
+  /* 집중 집계 분류 고르기 — 여러 개를 켤 수 있고, 모두 끄면 카드가 숨는다. */
+  function focusPickSheet(){
+    var keys = focusCategoriesOf(meta());
+    var chips = meta().expenseCategories.map(function(c){
+      var on = keys.indexOf(c.key) >= 0;
+      return '<label class="pick-chip' + (on ? ' on' : '') + '">' +
+        '<input type="checkbox" data-focus-cat="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
+        '<span>' + c.icon + ' ' + esc(c.key) + '</span></label>';
+    }).join('');
+    return '<div class="hint">결산 탭의 집중 집계 카드에 모아 볼 분류를 고르세요. 여러 개를 고르면 한 카드에 합쳐 보여 줍니다.</div>' +
+      '<div class="pick-chips" id="focusChips" style="margin-top:10px">' + chips + '</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<button type="button" class="btn btn-soft btn-block" data-action="focus-pick-hide">🚫 집중 집계 카드 숨기기</button>' +
+      '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn btn-primary" data-action="focus-pick-save" style="flex:1">저장</button></div>';
+  }
+
+  /* 내역 탭 빠른 필터 칩이 거를 분류 고르기 — 결산 탭 집중 집계와 따로 저장된다. */
+  function quickPickSheet(){
+    var cur = meta().entryQuickCategory;
+    var rows = meta().expenseCategories.map(function(c){
+      var on = cur === c.key;
+      return '<button type="button" class="pick-row' + (on ? ' on' : '') + '" data-action="quick-pick-set" data-cat="' + esc(c.key) + '">' +
+        '<span>' + c.icon + ' ' + esc(c.key) + '</span>' + (on ? '<span class="pg-ck">✓</span>' : '') + '</button>';
+    }).join('');
+    return '<div class="hint">내역 탭 위쪽 빠른 필터 칩이 거를 분류를 고르세요. 결산 탭의 집중 집계와는 따로 저장됩니다.</div>' +
+      '<div class="pick-rows" style="margin-top:8px">' + rows + '</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<button type="button" class="btn btn-soft btn-block" data-action="quick-pick-hide">🚫 빠른 필터 칩 숨기기</button>';
+  }
+
   function purchaseSegHtml(sel, attr){
     var opts = [['', '미선택'], ['need', '꼭 필요한 구매'], ['impulse', '충동구매']];
     var cur = purchaseKey(sel);
@@ -4554,7 +4697,7 @@ function cardAlertBodyTemplate(token){
 
   function welcomeHtml(){
     return '<div class="welcome"><div class="w-t">가계부에 오신 걸 환영해요 👋</div>' +
-      '<div class="w-s">15일 기준 한 달 결산으로 수입·지출·고정지출·구독·할부를 한 번에 보고,<br>' +
+      '<div class="w-s">' + cycleStartDayLabel() + ' 기준 한 달 결산으로 수입·지출·고정지출·구독·할부를 한 번에 보고,<br>' +
       '주별·카드별·계좌별로 나눠서 확인할 수 있어요.</div>' +
       '<div class="btn-row"><button class="btn btn-primary" data-action="load-sample">샘플로 둘러보기</button>' +
       '<button class="btn" data-action="start-empty">빈 장부로 시작</button></div></div>';
@@ -4732,14 +4875,20 @@ function cardAlertBodyTemplate(token){
 
   function cardCycleView(c){
     var rows = methodBreakdown(state.data, c.key, today());
-    var grand = rows.reduce(function(s, r){ return s + r.total; }, 0);
     if (!rows.length) {
       return '<div class="card"><div class="card-h"><h2>카드별 결산</h2></div>' +
         '<div class="empty"><div class="e-ico">💳</div><div class="e-t">이 결산 기간 지출이 없어요</div>' +
         '<div class="e-s">지출을 기록하면 카드·결제수단별로 자동으로 나눠 보여드립니다.</div></div>' +
         '<div class="btn-row" style="margin-top:12px"><button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
     }
-    var cards = rows.map(function(r){
+    /* 신용·체크카드와 계좌이체·자동이체·현금 같은 기타 수단을 따로 모아 보여 준다.
+       합계와 비율도 각 묶음 안에서 계산한다. */
+    var cardRows = rows.filter(function(r){ return !isBankMethod(r.method); });
+    var otherRows = rows.filter(function(r){ return isBankMethod(r.method); });
+    var cardGrand = cardRows.reduce(function(s, r){ return s + r.total; }, 0);
+    var otherGrand = otherRows.reduce(function(s, r){ return s + r.total; }, 0);
+
+    function rowHtml(r, grand){
       var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
       var segs = ['variable','fixed','sub','installment'].map(function(k){
         var w = r.total > 0 ? r[k] / r.total * 100 : 0;
@@ -4748,9 +4897,10 @@ function cardAlertBodyTemplate(token){
       var legend = ['variable','fixed','sub','installment'].filter(function(k){ return r[k] > 0; }).map(function(k){
         return '<span><i class="dot" style="background:' + COMP_COLORS[k] + '"></i>' + COMP_LABELS[k] + ' ' + won(r[k]) + '</span>';
       }).join('');
-      var payName = isDebitCard(state.data, r.method) ? '' : accountName(cardSettleAccount(state.data, r.method));
+      var bank = isBankMethod(r.method);
+      var payName = (bank || isDebitCard(state.data, r.method)) ? '' : accountName(cardSettleAccount(state.data, r.method));
       var payLine = '';
-      if (!isBankMethod(r.method)){
+      if (!bank){
         if (isDebitCard(state.data, r.method)){
           payLine = '<div class="mcard-pay"><span class="badge debit">체크</span><span>쓸 때 연결 계좌에서 바로 출금</span></div>';
         } else {
@@ -4759,7 +4909,7 @@ function cardAlertBodyTemplate(token){
             (payName ? '<span>· 결제계좌 <b>' + esc(payName) + '</b></span>' : '<span>· 결제계좌 없음</span>') + '</div>';
         }
       }
-      var gear = isBankMethod(r.method) ? '' :
+      var gear = bank ? '' :
         '<button class="icon-btn xs" data-action="card-settings" data-method="' + esc(r.method) + '" aria-label="카드 설정" title="카드 설정">⚙</button>';
       return '<div class="mcard" data-action="filter-method" data-method="' + esc(r.method) + '">' +
         '<div class="mcard-top"><span class="mcard-name">' + (isDebitCard(state.data, r.method) ? '<span class="badge debit">체크</span> ' : '') + esc(r.method) + '</span>' +
@@ -4768,11 +4918,24 @@ function cardAlertBodyTemplate(token){
         '<div class="mcard-bar">' + (segs || '<i style="width:100%;background:var(--card-2)"></i>') + '</div>' +
         '<div class="mlegend">' + legend + '<span style="margin-left:auto">' + share + '%</span></div>' +
       '</div>';
-    }).join('');
+    }
 
-    return '<div class="card"><div class="card-h"><h2>카드별 결산</h2><span class="sub">합계 ' + wonUnit(grand) + '</span></div>' +
-      '<div class="hint">급여일 결산(' + c.range.label + ') 안에서 그 카드·수단으로 잡힌 금액(변동+고정+구독+할부)입니다. 누르면 해당 내역만 모아 봅니다. 카드의 ⚙ 버튼은 카드 설정을 엽니다.</div>' + cards +
+    var cardsHtml = cardRows.length
+      ? cardRows.map(function(r){ return rowHtml(r, cardGrand); }).join('')
+      : '<div class="empty" style="padding:16px 0"><div class="e-ico">💳</div><div class="e-t">이번 결산엔 카드 지출이 없어요</div>' +
+        '<div class="e-s">신용·체크카드로 쓴 지출이 여기에 모입니다.</div></div>';
+
+    var cardBlock = '<div class="card" id="cardBreakdown"><div class="card-h"><h2>카드별 결산</h2><span class="sub">카드 합계 ' + wonUnit(cardGrand) + '</span></div>' +
+      '<div class="hint">급여일 결산(' + c.range.label + ') 안에서 <b>신용·체크카드</b>로 잡힌 금액(변동+고정+구독+할부)입니다. 비율은 <b>카드 합계</b> 기준입니다. 누르면 해당 내역만 모아 봅니다. 카드의 ⚙ 버튼은 카드 설정을 엽니다.</div>' + cardsHtml +
       '<div class="btn-row" style="margin-top:12px"><button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div></div>';
+
+    if (!otherRows.length) return cardBlock;
+
+    var otherBlock = '<div class="card" id="otherMethods"><div class="card-h"><h2>계좌·현금 등 기타 수단</h2><span class="sub">합계 ' + wonUnit(otherGrand) + '</span></div>' +
+      '<div class="hint">계좌이체·자동이체·현금처럼 카드가 아닌 수단으로 나간 금액입니다. 비율은 <b>기타 수단 합계</b> 기준입니다.</div>' +
+      otherRows.map(function(r){ return rowHtml(r, otherGrand); }).join('') + '</div>';
+
+    return cardBlock + otherBlock;
   }
 
   /* ---------- 금액 수식 · 실시간 미리보기 ---------- */
@@ -5160,13 +5323,22 @@ function cardAlertBodyTemplate(token){
   }
 
   /* ================= annual (연간 결산) ================= */
+  /* 연간 결산 상단 요약 — 집중 집계 카드와 같은 분류를 모아 보여 준다(숨김이면 문구도 숨김) */
+  function focusNoteHtml(s){
+    var keys = focusCategoriesOf(meta());
+    if (!keys.length) return '';
+    var label = keys.length === 1
+      ? (keys[0] === '데이트' ? '💕 데이트' : catInfo(meta(), keys[0], 'expense').icon + ' ' + keys[0])
+      : '🎯 맞춤 집중';
+    return '<div class="hero-note">' + label + ' 비용 ' + wonUnit(s.dateTotal) + ' · ' + s.dateCount + '건 · 월평균 지출 ' + wonUnit(s.avgExpense) + '</div>';
+  }
   function annualView(){
     var y = Math.round(Number(state.year) || 0) || today().getFullYear();
     var s = yearStats(y, state.data, today());
     var nav = '<div class="period">' +
       '<button class="pnav" data-action="year-prev" aria-label="이전 해">' + ICO.prev + '</button>' +
       '<button class="plabel' + (s.isCurrentYear ? '' : ' is-btn') + '" data-action="year-now" aria-label="올해로">' +
-        '<b>' + y + '년</b><span>' + (s.isCurrentYear ? '1월 결산 ~ 12월 결산 · 진행 중' : '1월 결산 ~ 12월 결산 · 15일 기준') + '</span>' +
+        '<b>' + y + '년</b><span>' + (s.isCurrentYear ? '1월 결산 ~ 12월 결산 · 진행 중' : '1월 결산 ~ 12월 결산 · ' + cycleStartDayLabel() + ' 기준') + '</span>' +
       '</button>' +
       '<button class="pnav" data-action="year-next" aria-label="다음 해">' + ICO.next + '</button>' +
     '</div>';
@@ -5192,7 +5364,7 @@ function cardAlertBodyTemplate(token){
       '<div class="ratio"><div class="ratio-head"><span>' + (pct === null ? '수입을 기록해 주세요' : '수입의 ' + pct + '% 사용') + '</span>' +
         '<span>' + (s.topMonth ? '최고 지출 ' + s.topMonth.label : '') + '</span></div>' +
         '<div class="ratio-bar"><i style="width:' + Math.min(100, pct || 0) + '%"></i></div></div>' +
-      '<div class="hero-note">💕 데이트 비용 ' + wonUnit(s.dateTotal) + ' · ' + s.dateCount + '건 · 월평균 지출 ' + wonUnit(s.avgExpense) + '</div>' +
+      focusNoteHtml(s) +
     '</div>';
 
     var maxV = 1;
@@ -5212,7 +5384,7 @@ function cardAlertBodyTemplate(token){
       '<div class="yr-legend"><span><i class="dot" style="background:var(--pos)"></i>수입</span><span><i class="dot" style="background:var(--neg)"></i>지출</span></div>' +
       '<div class="mrows">' + rows + '</div>' +
       '<div class="kv total"><span class="k">연간 총지출</span><span class="v num">' + wonUnit(s.expense) + '</span></div>' +
-      '<div class="hint" style="margin-top:8px">결산 월은 매월 15일부터 다음 달 14일까지라 1월 결산이 전년 12월 중순부터 시작됩니다.</div>' +
+      '<div class="hint" style="margin-top:8px">결산 월은 매월 ' + cycleStartDayLabel() + '부터 다음 달 ' + cycleEndDayLabel() + '까지입니다.</div>' +
       (s.skippedMonths
         ? '<div class="hint" style="margin-top:8px">가계부 시작 주기 <b>' + fmtDot(s.startCycle) + '</b>보다 앞선 달과 아직 시작하지 않은 달 <b>' + s.skippedMonths + '개월</b>은 ' +
           '<b>고정지출·구독을 넣지 않고</b> 계산했어요. 시작 주기는 <b>설정 ⚙</b>에서 바꿀 수 있습니다.</div>'
@@ -5496,9 +5668,15 @@ function cardAlertBodyTemplate(token){
 
   function filteredEntries(list){
     var f = state.entryFilter || { mode:'all', method:'' };
-    if (f.mode === 'date') {
-      var dc = meta().dateCategory;
-      return dc ? list.filter(function(e){ return e.category === dc; }) : [];
+    if (f.mode === 'quick') {
+      var qc = meta().entryQuickCategory;
+      return qc ? list.filter(function(e){ return e.type === 'expense' && e.category === qc; }) : [];
+    }
+    /* 집중 집계 카드의 '내역에서 보기' — 고른 분류(들)만 모은다 */
+    if (f.mode === 'focus') {
+      var fk = {};
+      focusCategoriesOf(meta()).forEach(function(k){ fk[k] = true; });
+      return list.filter(function(e){ return e.type === 'expense' && !!fk[e.category]; });
     }
     if (f.mode === 'method') return list.filter(function(e){ return e.type === 'expense' && (e.method || '기타') === f.method; });
     if (f.mode === 'transfer') return list.filter(function(e){ return e.type === 'transfer'; });
@@ -5780,7 +5958,16 @@ function cardAlertBodyTemplate(token){
     var chipTransfer = document.getElementById('fChipTransfer');
     var chipCat = document.getElementById('fChipCat');
     chipAll.classList.toggle('on', state.entryFilter.mode === 'all');
-    chipDate.classList.toggle('on', state.entryFilter.mode === 'date');
+    /* 빠른 필터 칩은 설정에서 고른 분류 하나를 따른다 (숨김이면 칩을 감춘다) */
+    var quickKey = meta().entryQuickCategory;
+    if (chipDate){
+      chipDate.hidden = !quickKey;
+      if (quickKey){
+        var quickInfo = catInfo(meta(), quickKey, 'expense');
+        chipDate.textContent = quickInfo.icon + ' ' + quickKey;
+      }
+      chipDate.classList.toggle('on', state.entryFilter.mode === 'quick');
+    }
     chipTransfer.classList.toggle('on', state.entryFilter.mode === 'transfer');
     if (chipCat){
       var catMode = state.entryFilter.mode === 'category' && !!state.entryFilter.category;
@@ -5805,7 +5992,9 @@ function cardAlertBodyTemplate(token){
     if (trCount) sub += ' / 이체 ' + trCount + '건 ' + wonUnit(trTotal);
     if (instCount) sub += ' / 할부 ' + instCount + '건 ' + wonUnit(instTotal) + '(원금)';
     if (state.entryFilter.mode !== 'all') {
-      var fLabel = state.entryFilter.mode === 'date' ? '데이트'
+      var fKeys = focusCategoriesOf(meta());
+      var fLabel = state.entryFilter.mode === 'quick' ? (meta().entryQuickCategory || '분류')
+        : state.entryFilter.mode === 'focus' ? (fKeys.length === 1 ? fKeys[0] : '맞춤 집중')
         : state.entryFilter.mode === 'transfer' ? '이체'
         : state.entryFilter.mode === 'purchase' ? (PURCHASE_LABELS[purchaseKey(state.entryFilter.purchase)] || '구매 성격')
         : state.entryFilter.mode === 'category' ? state.entryFilter.category
@@ -5871,7 +6060,7 @@ function cardAlertBodyTemplate(token){
       (items.length ? '<div class="list">' + rows + '</div>' :
         '<div class="empty"><div class="e-ico">🧾</div><div class="e-t">등록된 고정지출이 없어요</div><div class="e-s">보험료·통신비·생활비 송금처럼 매달 나가는 돈을 등록하면 결산에 자동으로 더해집니다.</div></div>') +
       '<button class="btn btn-soft btn-block" data-action="add-fixed" style="margin-top:12px">' + ICO.plus + ' 고정지출 추가</button></div>' +
-      '<div class="card"><div class="hint">· 결산은 매월 15일부터 다음 달 14일까지입니다. 15일이 토요일이면 14일(금), 일요일이면 13일(금)부터 시작합니다.<br>· 결제일이 15일 이상이면 이번 결산, 14일 이하면 다음 결산 기간에 한 번씩 잡힙니다.<br>· 29~31일로 지정하면 그 달 마지막 날에 결제되는 것으로 계산합니다.</div></div></div>';
+      '<div class="card"><div class="hint">· ' + cyclePeriodHint() + '<br>· 결제일이 ' + cycleStartDayLabel() + ' 이상이면 이번 결산, 그 전이면 다음 결산 기간에 한 번씩 잡힙니다.<br>· 29~31일로 지정하면 그 달 마지막 날에 결제되는 것으로 계산합니다.</div></div></div>';
   }
 
   /* ================= subs ================= */
@@ -5964,6 +6153,12 @@ function cardAlertBodyTemplate(token){
   }
 
   function renderAll(){
+    /* 자료가 바뀌면(불러오기·초기화·동기화) 결산 기준일도 새 설정에서 다시 읽는다 */
+    CYCLE_START_DAY = cycleStartDayOf(state.data.meta);
+    /* 결산 기준일이 바뀌면 머리글 문구와 탭 제목도 함께 바뀐다 */
+    var brandSub = document.getElementById('brandSub');
+    if (brandSub) brandSub.textContent = cycleStartDayLabel() + ' 기준 결산 · 주별 · 카드별 · 계좌별';
+    try { document.title = '가계부 · ' + cycleStartDayLabel() + ' 결산'; } catch (e) {}
     renderSummary();
     renderEntries();
     renderFixed();
@@ -6307,6 +6502,33 @@ function cardAlertBodyTemplate(token){
   }
 
   /* 설정 › 가계부 시작 주기 — 이 주기 앞 달에는 고정지출·구독을 앉히지 않는다 */
+  /* 결산 기준일 고르기 (1~28일 · 말일) */
+  function cycleDayOptions(){
+    var cur = cycleStartDayOf(meta());
+    var out = '';
+    for (var d = 1; d <= 28; d++){
+      out += '<option value="' + d + '"' + (cur === d ? ' selected' : '') + '>' + d + '일</option>';
+    }
+    out += '<option value="31"' + (cur === 31 ? ' selected' : '') + '>말일</option>';
+    return out;
+  }
+  function quickCatOptions(){
+    var cur = meta().entryQuickCategory;
+    var out = '<option value="">빠른 필터 칩 숨김</option>';
+    meta().expenseCategories.forEach(function(c){
+      out += '<option value="' + esc(c.key) + '"' + (cur === c.key ? ' selected' : '') + '>' + c.icon + ' ' + esc(c.key) + '</option>';
+    });
+    return out;
+  }
+  function focusChipInputs(){
+    var keys = focusCategoriesOf(meta());
+    return meta().expenseCategories.map(function(c){
+      var on = keys.indexOf(c.key) >= 0;
+      return '<label class="pick-chip' + (on ? ' on' : '') + '">' +
+        '<input type="checkbox" data-set-focus="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
+        '<span>' + c.icon + ' ' + esc(c.key) + '</span></label>';
+    }).join('');
+  }
   function startCycleManual(){ return !!(state.data.meta && state.data.meta.startCycle); }
   function startCycleHintText(){
     var auto = inferStartCycle(state.data, today());
@@ -6336,12 +6558,21 @@ function cardAlertBodyTemplate(token){
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
     return '<div class="stack-sm">' + syncCardHtml() + cardAlertCardHtml() +
       '<div class="card" style="padding:12px">' +
-        '<div class="sc-h"><div class="sc-t">🗓️ 가계부 시작 주기</div></div>' +
-        '<form id="sheetForm" autocomplete="off" novalidate>' +
-          '<div class="field"><label for="setStartCycle">이 주기부터 가계부를 쓴 것으로 봅니다</label>' +
+        '<div class="sc-h"><div class="sc-t">🎯 결산 · 내역 화면</div></div>' +
+        '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
+          '<div class="field"><label for="setCycleDay">결산 기준일</label>' +
+            '<select class="input" id="setCycleDay">' + cycleDayOptions() + '</select>' +
+            '<div class="hint" id="setCycleDayHint">' + cyclePeriodHint() + '</div></div>' +
+          '<div class="field"><label>집중 집계 분류 <span style="color:var(--muted);font-weight:600">— 결산 탭 카드</span></label>' +
+            '<div class="pick-chips" id="setFocusChips">' + focusChipInputs() + '</div>' +
+            '<div class="hint">여러 개를 고르면 한 카드에 합쳐 보여 줍니다. 모두 끄면 카드가 숨겨집니다.</div></div>' +
+          '<div class="field"><label for="setQuickCat">내역 탭 빠른 필터 칩</label>' +
+            '<select class="input" id="setQuickCat">' + quickCatOptions() + '</select>' +
+            '<div class="hint">결산 탭 집중 집계와 따로 저장됩니다. 숨김을 고르면 칩이 사라집니다.</div></div>' +
+          '<div class="field"><label for="setStartCycle">가계부 시작 주기</label>' +
             '<select class="input" id="setStartCycle">' + startCycleOptions() + '</select>' +
             '<div class="hint">' + startCycleHintText() + '</div></div>' +
-          '<button type="submit" class="btn btn-soft btn-block">시작 주기 저장</button>' +
+          '<button type="submit" class="btn btn-soft btn-block">설정 저장</button>' +
         '</form></div>' +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="open-items"><span class="si-ico">🏷️</span><span>항목 설정<span class="si-sub">분류 · 카드(신용·체크)/결제수단 · 계좌 추가·이름 변경·삭제</span></span></button>' +
@@ -6352,7 +6583,7 @@ function cardAlertBodyTemplate(token){
       '</div><div class="sheet-divider"></div>' +
       '<div class="sheet-meta">저장 위치: <b>' + storageWhere + '</b>' + (state.storageOk ? '' : ' · <b style="color:var(--neg)">저장 불가 상태</b>') + '<br>' +
         '기록 <b>' + state.data.entries.length + '건</b> · 고정지출 <b>' + state.data.fixed.length + '개</b> · 구독 <b>' + state.data.subs.length + '개</b> · 할부 <b>' + state.data.installments.length + '건</b><br>' +
-        '계좌 <b>' + state.data.accounts.length + '개</b> · 주식 <b>' + (state.data.stocks || []).length + '종목</b> · 결산 주기 매월 15일(주말이면 직전 금요일) ~ 다음 달 14일 · 버전 ' + APP_VERSION + '</div>' +
+        '계좌 <b>' + state.data.accounts.length + '개</b> · 주식 <b>' + (state.data.stocks || []).length + '종목</b> · 결산 주기 ' + cyclePeriodShort() + ' · 버전 ' + APP_VERSION + '</div>' +
       '<div class="hint">' +
         (loggedIn
           ? '기록은 로그인한 계정의 클라우드(Supabase)에만 저장되고, 그 계정으로 로그인한 기기에서만 읽을 수 있습니다(행 수준 보안). 그래도 중요한 기록은 가끔 JSON으로 내보내 두세요.'
@@ -6391,7 +6622,7 @@ function cardAlertBodyTemplate(token){
             '<button class="icon-btn xs" data-action="item-cancel" aria-label="취소">✕</button></div>';
         }
         return '<div class="irow"><span class="i-ico">' + c.icon + '</span><span class="i-name">' + esc(c.key) + '</span>' +
-          (meta().dateCategory === c.key ? '<span class="badge">데이트</span>' : '') +
+          (focusCategoriesOf(meta()).indexOf(c.key) >= 0 ? '<span class="badge">집중</span>' : '') +
           '<button class="icon-btn xs" data-action="item-edit" data-kind="' + tab + '" data-key="' + esc(c.key) + '" aria-label="수정">' + ICO.edit + '</button>' +
           '<button class="icon-btn xs" data-action="item-del" data-kind="' + tab + '" data-key="' + esc(c.key) + '" aria-label="삭제">' + ICO.trash + '</button>' +
           itemMoveBtns(tab, c.key, ci, list.length) + '</div>';
@@ -6533,6 +6764,10 @@ function cardAlertBodyTemplate(token){
       html = modalShell('알림·문자 붙여넣기', cardPasteForm());
     } else if (m.type === 'categoryPick') {
       html = modalShell(m.catType === 'income' ? '분류 선택 · 수입' : '분류 선택 · 지출', categoryPickSheet());
+    } else if (m.type === 'focusPick') {
+      html = modalShell('집중 집계 분류', focusPickSheet());
+    } else if (m.type === 'quickPick') {
+      html = modalShell('내역 빠른 필터', quickPickSheet());
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -6748,9 +6983,27 @@ function cardAlertBodyTemplate(token){
       var scVal = scEl ? String(scEl.value || '') : '';
       if (!state.data.meta) state.data.meta = defaultMeta();
       state.data.meta.startCycle = isCycleKey(scVal) ? scVal : '';
-      toast(scVal
-        ? '가계부 시작 주기를 ' + fmtDot(scVal) + ' 결산으로 저장했어요'
-        : '가계부 시작 주기를 자동(첫 기록 기준)으로 저장했어요');
+      /* 결산 기준일 — 바뀌면 지금 보는 결산 주기도 다시 잡는다 */
+      var cdEl = g('setCycleDay');
+      if (cdEl) state.data.meta.cycleStartDay = cycleStartDayOf({ cycleStartDay: cdEl.value });
+      CYCLE_START_DAY = cycleStartDayOf(state.data.meta);
+      /* 집중 집계 분류 (여러 개 · 모두 끄면 숨김) */
+      var pickedSettingsFocus = [];
+      $$('#setFocusChips input[type="checkbox"]').forEach(function(cb){
+        if (cb.checked) pickedSettingsFocus.push(cb.getAttribute('data-set-focus'));
+      });
+      state.data.meta.focusCategories = pickedSettingsFocus;
+      state.data.meta.dateCategory = pickedSettingsFocus.length === 1 ? pickedSettingsFocus[0] : null;
+      /* 내역 탭 빠른 필터 칩 */
+      var qcEl = g('setQuickCat');
+      if (qcEl){
+        var qcVal = String(qcEl.value || '');
+        state.data.meta.entryQuickCategory = qcVal || null;
+        if (!qcVal && state.entryFilter.mode === 'quick') state.entryFilter = { mode:'all', method:'' };
+      }
+      state.cycle = cycleKeyForDate(today());
+      state.calCycle = cycleKeyForDate(today());
+      toast('설정을 저장했어요 · 결산 ' + cycleStartDayLabel() + ' 기준');
     } else if (m.type === 'cardBilling') {
       var cbMethods = m.method ? [m.method] : methodList(state.data);
       cbMethods.forEach(function(mm, idx){
@@ -6871,6 +7124,8 @@ function cardAlertBodyTemplate(token){
       replaceCategoryRefs(key, newName);
       cat.key = newName;
       if (meta().dateCategory === key) meta().dateCategory = newName;
+      meta().focusCategories = focusCategoriesOf(meta()).map(function(k){ return k === key ? newName : k; });
+      if (meta().entryQuickCategory === key) meta().entryQuickCategory = newName;
       if (meta().savingCategory === key) meta().savingCategory = newName;
       if (state.entryCategory === key) state.entryCategory = newName;
       if (state.sumCat === key) state.sumCat = newName;
@@ -6919,6 +7174,8 @@ function cardAlertBodyTemplate(token){
       var nextList = list.filter(function(c){ return c.key !== key; });
       if (kind === 'expense') meta().expenseCategories = nextList; else meta().incomeCategories = nextList;
       if (meta().dateCategory === key) meta().dateCategory = null;
+      meta().focusCategories = focusCategoriesOf(meta()).filter(function(k){ return k !== key; });
+      if (meta().entryQuickCategory === key) meta().entryQuickCategory = null;
       if (meta().savingCategory === key) meta().savingCategory = null;
       if (state.sumCat === key) state.sumCat = '';
       if (state.entryFilter.mode === 'category' && state.entryFilter.category === key) state.entryFilter = { mode:'all', method:'' };
@@ -7081,12 +7338,70 @@ function cardAlertBodyTemplate(token){
       case 'toggle-date': state.openDate = !state.openDate; renderSummary(); break;
 
       case 'filter-all': state.entryFilter = { mode:'all', method:'' }; renderEntries(); break;
-      case 'filter-date':
-        state.entryFilter = { mode:'date', method:'' };
+      case 'filter-quick': {
+        var quickNow = meta().entryQuickCategory;
+        if (!quickNow) break;
+        state.entryFilter = { mode:'quick', method:'' };
         setTab('entries');
         renderEntries();
-        toast('데이트 내역만 보는 중');
+        toast(quickNow + ' 내역만 보는 중');
         break;
+      }
+      case 'filter-focus': {
+        var focusNow = focusCategoriesOf(meta());
+        if (!focusNow.length) break;
+        state.entryFilter = { mode:'focus', method:'' };
+        setTab('entries');
+        renderEntries();
+        focusEntryList();
+        toast((focusNow.length === 1 ? focusNow[0] : '맞춤 집중') + ' 내역만 보는 중');
+        break;
+      }
+      case 'quick-pick': openModal('quickPick'); break;
+      case 'quick-pick-set': {
+        state.data.meta.entryQuickCategory = el.getAttribute('data-cat') || null;
+        persist();
+        closeModal();
+        renderEntries();
+        toast(state.data.meta.entryQuickCategory
+          ? '빠른 필터 칩을 ' + state.data.meta.entryQuickCategory + '로 바꿨어요'
+          : '빠른 필터 칩을 숨겼어요');
+        break;
+      }
+      case 'quick-pick-hide': {
+        state.data.meta.entryQuickCategory = null;
+        if (state.entryFilter.mode === 'quick') state.entryFilter = { mode:'all', method:'' };
+        persist();
+        closeModal();
+        renderEntries();
+        toast('빠른 필터 칩을 숨겼어요 · ⚙로 다시 켤 수 있어요');
+        break;
+      }
+      case 'focus-pick': openModal('focusPick'); break;
+      case 'focus-pick-save': {
+        var pickedFocus = [];
+        $$('#focusChips input[type="checkbox"]').forEach(function(cb){
+          if (cb.checked) pickedFocus.push(cb.getAttribute('data-focus-cat'));
+        });
+        state.data.meta.focusCategories = pickedFocus;
+        state.data.meta.dateCategory = pickedFocus.length === 1 ? pickedFocus[0] : null;
+        persist();
+        closeModal();
+        renderAll();
+        toast(!pickedFocus.length ? '집중 집계 카드를 숨겼어요'
+          : pickedFocus.length === 1 ? pickedFocus[0] + ' 비용 카드로 바꿨어요'
+          : pickedFocus.length + '개 분류를 맞춤 집중으로 모아요');
+        break;
+      }
+      case 'focus-pick-hide': {
+        state.data.meta.focusCategories = [];
+        state.data.meta.dateCategory = null;
+        persist();
+        closeModal();
+        renderAll();
+        toast('집중 집계 카드를 숨겼어요 · ⚙로 다시 켤 수 있어요');
+        break;
+      }
       case 'filter-transfer':
         state.entryFilter = { mode:'transfer', method:'' };
         setTab('entries');
@@ -7446,6 +7761,12 @@ function cardAlertBodyTemplate(token){
     });
 
     document.addEventListener('change', function(ev){
+      /* 분류 고르기 칩 — 체크 상태에 따라 색을 바꾼다 */
+      if (ev.target && (ev.target.hasAttribute('data-set-focus') || ev.target.hasAttribute('data-focus-cat'))){
+        var chipLabel = ev.target.closest ? ev.target.closest('.pick-chip') : null;
+        if (chipLabel) chipLabel.classList.toggle('on', !!ev.target.checked);
+        return;
+      }
       if (ev.target.id === 'stDivCycle' || ev.target.id === 'stDivMode') { updateStockPreview(); return; }
       if (ev.target.id === 'entryMethod') {
         var m = ev.target.value;
