@@ -589,7 +589,57 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .two-col > .col{display:flex;flex-direction:column;gap:12px;min-width:0}
 @media (min-width:1000px){
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-}</style>
+}
+
+/* ===== v2.20 — 분류 선택(바텀시트) · 구매 성격(충동/필수) 체크 ===== */
+.catpick{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:9px 12px;border-radius:14px;background:var(--field);text-align:left;-webkit-tap-highlight-color:transparent}
+.catpick:active{background:var(--card-2)}
+.catpick .cp-ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:17px;line-height:1;background:var(--card);box-shadow:var(--shadow);flex:none}
+.catpick .cp-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.catpick .cp-k{font-size:10.5px;font-weight:700;color:var(--muted)}
+.catpick .cp-n{font-size:14.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.catpick .cp-go{flex:none;font-size:11.5px;font-weight:800;color:var(--accent-2);background:var(--accent-soft);padding:7px 11px;border-radius:999px}
+.pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pickgrid button{display:flex;align-items:center;gap:8px;padding:11px 10px;border-radius:13px;background:var(--card-2);font-size:12.5px;font-weight:700;color:var(--sub);text-align:left;min-height:46px}
+.pickgrid button:active{background:var(--seg)}
+.pickgrid button .pg-ico{font-size:15px;width:20px;text-align:center;flex:none}
+.pickgrid button .pg-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickgrid button .pg-ck{font-size:11px;font-weight:900;color:var(--accent-2);flex:none}
+.pickgrid button.on{background:var(--accent-soft);color:var(--accent-2);font-weight:800;box-shadow:inset 0 0 0 1px var(--accent-soft-2)}
+.seg.purchase button.on.need{color:var(--pos)}
+.seg.purchase button.on.impulse{color:#C2620A}
+.badge.need{background:rgba(12,166,120,.13);color:var(--pos)}
+.badge.impulse{background:rgba(255,138,61,.16);color:#C2620A}
+.pur-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pur-box{width:100%;text-align:left;border-radius:15px;padding:12px;background:var(--card-2);border:1px solid transparent}
+.pur-box.on{border-color:var(--accent-soft-2);background:var(--accent-soft)}
+.pur-box .pb-k{font-size:11px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:5px}
+.pur-box .pb-v{display:block;font-size:18px;font-weight:800;letter-spacing:-.03em;margin-top:3px;font-variant-numeric:tabular-nums}
+.pur-box .pb-s{display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-top:3px;line-height:1.4}
+.pur-bar{display:flex;height:9px;border-radius:999px;overflow:hidden;background:var(--card-2);margin:11px 0 6px}
+.pur-bar i{display:block;height:100%}
+.catpick-row{display:flex;gap:5px;overflow-x:auto;padding:2px 0 3px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.catpick-row::-webkit-scrollbar{display:none}
+.catpick-row button{flex:none;padding:8px 12px;border-radius:999px;background:var(--card-2);font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap;min-height:36px}
+.catpick-row button.on{background:var(--accent-soft);color:var(--accent-2);font-weight:800;box-shadow:inset 0 0 0 1px var(--accent-soft-2)}
+.cat-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--card-line);font-size:13px}
+.cat-line:first-child{border-top:0}
+.cat-line .cl-k{display:flex;align-items:center;gap:7px;font-weight:700;min-width:0}
+.cat-line .cl-s{font-size:10.5px;color:var(--muted);font-weight:600}
+.cat-line .cl-v{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cat[role="button"]{cursor:pointer;border-radius:12px}
+.cat[role="button"]:active{background:var(--card-2)}
+@media (max-width:370px){
+  .pickgrid{grid-template-columns:1fr}
+  .pur-box .pb-v{font-size:16px}
+  .subnav button{font-size:11.5px;letter-spacing:-.03em}
+}
+@media (prefers-color-scheme: dark){
+  .badge.need{background:rgba(61,217,164,.16);color:#3DD9A4}
+  .badge.impulse{background:rgba(255,160,90,.18);color:#FFB07A}
+  .seg.purchase button.on.impulse{color:#FFB07A}
+}
+</style>
 </head>
 <body>
 <noscript><div style="padding:24px;font-family:sans-serif">이 가계부는 JavaScript가 필요합니다. 브라우저에서 JavaScript를 켜 주세요.</div></noscript>
@@ -697,7 +747,12 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
         </div>
         <div class="field" id="entryCategoryField">
           <label>분류</label>
-          <div class="chips" id="entryChips"></div>
+          <button type="button" class="catpick" id="entryCategoryBtn" data-action="open-category-pick" aria-haspopup="dialog" aria-label="분류 선택">
+            <span class="cp-ico" id="entryCatIco">🏷️</span>
+            <span class="cp-main"><span class="cp-k">선택한 분류</span><span class="cp-n" id="entryCatName">분류 선택</span></span>
+            <span class="cp-go">바꾸기</span>
+          </button>
+          <div class="hint">누르면 분류를 한 번에 고를 수 있어요. 분류 추가·이름 바꾸기는 설정 › 항목 설정에서.</div>
         </div>
         <div class="field" id="entryPayField" hidden>
           <label>결제 방식</label>
@@ -711,6 +766,15 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
           <select class="input" id="entryInstMonths"></select>
           <input class="input num" id="entryInstMonthsCustom" type="number" inputmode="numeric" min="2" max="120" placeholder="개월 수 직접 입력" hidden>
           <div class="hint" id="entryInstHint">할부로 기록하면 할부 탭에 자동으로 등록되고, 결산·카드에는 매달 할부금만 잡힙니다.</div>
+        </div>
+        <div class="field" id="entryPurchaseField">
+          <label>구매 성격 <span style="font-weight:600;color:var(--muted)">(선택)</span></label>
+          <div class="seg purchase" id="entryPurchaseSeg" role="group" aria-label="구매 성격">
+            <button type="button" class="on" data-entry-purchase="">미선택</button>
+            <button type="button" data-entry-purchase="need">꼭 필요한 구매</button>
+            <button type="button" data-entry-purchase="impulse">충동구매</button>
+          </div>
+          <div class="hint">나중에 결산·내역에서 충동구매만, 꼭 필요한 구매만 따로 모아 볼 수 있어요.</div>
         </div>
         <div class="field">
           <label for="entryMemo">메모</label>
@@ -731,7 +795,13 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
           <button class="chip" data-action="filter-all" id="fChipAll">전체</button>
           <button class="chip" data-action="filter-date" id="fChipDate">💕 데이트만</button>
           <button class="chip" data-action="filter-transfer" id="fChipTransfer">⇄ 이체만</button>
+          <button class="chip" data-action="filter-all" id="fChipCat" hidden>분류</button>
           <select class="fsel" id="filterMethod" aria-label="결제수단 필터"></select>
+          <select class="fsel" id="filterPurchase" aria-label="구매 성격 필터">
+            <option value="">구매 성격 전체</option>
+            <option value="need">꼭 필요한 구매</option>
+            <option value="impulse">충동구매</option>
+          </select>
         </div>
         <div id="entryList"></div>
       </div>
@@ -761,7 +831,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.19';
+var APP_VERSION = '2.20';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -791,6 +861,14 @@ var DEFAULT_ACCOUNTS = [
 var PALETTE = ['#3182F6','#FF8A3D','#00B8D9','#12B76A','#F04452','#7A5AF8','#FDB022','#36BFFA','#8B95A1','#EC4899'];
 var COMP_COLORS = { variable:'#3182F6', fixed:'#FF8A3D', sub:'#12B76A', installment:'#7A5AF8' };
 var COMP_LABELS = { variable:'변동지출', fixed:'고정지출', sub:'구독', installment:'할부' };
+/* ---------- 구매 성격 (충동구매 / 꼭 필요한 구매) ----------
+   지출 내역에만 붙는 선택 값이다. 비어 있으면 '아직 안 정함'으로 본다.
+   저장 구조는 기존과 같다 — entries 배열 각 항목에 purchase 키('need'|'impulse')를 더할 뿐이고,
+   Supabase 는 data 전체를 JSON 으로 저장하므로 표(컬럼)를 바꿀 필요가 없다(기존 데이터·동기화 그대로). */
+var PURCHASE_LABELS = { need:'꼭 필요한 구매', impulse:'충동구매' };
+var PURCHASE_SHORT = { need:'꼭 필요', impulse:'충동구매' };
+function purchaseKey(v){ return (v === 'need' || v === 'impulse') ? v : ''; }
+function entryPurchase(e){ return (e && e.type !== 'income' && e.type !== 'transfer') ? purchaseKey(e.purchase) : ''; }
 var WEEKDAYS = ['일','월','화','수','목','금','토'];
 
 /* ---------- basics ---------- */
@@ -2331,6 +2409,9 @@ function normalizeData(raw){
       if (e.src) out.src = String(e.src);
       if (e.receivedAt) out.receivedAt = String(e.receivedAt);
       if (e.createdAt) out.createdAt = String(e.createdAt);
+      /* 구매 성격 — 지출에만 남긴다. 비어 있으면 키를 아예 만들지 않아 v2.19 데이터와 모양이 같다 */
+      var pur = (type === 'expense') ? purchaseKey(e.purchase) : '';
+      if (pur) out.purchase = pur;
       return out;
     });
   }
@@ -3407,7 +3488,10 @@ function cardAlertBodyTemplate(token){
     weeklyMode: 'pure',
     entryType: 'expense',
     entryCategory: '',
+    entryPurchase: '',        /* 구매 성격 — ''(미선택) · 'need' · 'impulse' */
     entryFilter: { mode:'all', method:'' },
+    sumCat: '',             /* 결산 › 분류별에서 보고 있는 분류 */
+    openPurchase: null,     /* 결산 › 충동/필수 카드에서 펼쳐 둔 목록 */
     entryView: 'list',
     calMonth: ymKey(new Date().getFullYear(), new Date().getMonth() + 1),
     calCycle: cycleKeyForDate(new Date()),
@@ -3972,6 +4056,14 @@ function cardAlertBodyTemplate(token){
   /* ================= cycle nav ================= */
   function goCycle(delta){ state.cycle = shiftYm(state.cycle, delta); state.openWeek = null; renderAll(); }
   function goToday(){ state.cycle = cycleKeyForDate(new Date()); state.openWeek = null; renderAll(); }
+  /* 결산에서 '내역에서 보기'로 넘어올 때는 입력 폼을 지나 목록이 바로 보이게 내려 준다 */
+  function focusEntryList(){
+    var el = document.getElementById('listCard');
+    if (!el || !el.scrollIntoView) return;
+    setTimeout(function(){
+      try { el.scrollIntoView({ behavior:'smooth', block:'start' }); } catch (e) { el.scrollIntoView(); }
+    }, 60);
+  }
 
   function periodCard(){
     var r = cycleRange(state.cycle);
@@ -3988,7 +4080,7 @@ function cardAlertBodyTemplate(token){
   }
 
   function subnav(){
-    var items = [['summary','요약'],['weekly','주별'],['card','카드별'],['account','계좌별'],['annual','연간']];
+    var items = [['summary','요약'],['category','분류별'],['weekly','주별'],['card','카드별'],['account','계좌별'],['annual','연간']];
     return '<div class="subnav">' + items.map(function(it){
       return '<button data-action="sumview" data-view-name="' + it[0] + '" class="' + (state.sumView === it[0] ? 'on' : '') + '">' + it[1] + '</button>';
     }).join('') + '</div>';
@@ -4131,11 +4223,222 @@ function cardAlertBodyTemplate(token){
     var rows = c.byCategory.map(function(cat){
       var share = c.totalExpense > 0 ? Math.round(cat.amount / c.totalExpense * 100) : 0;
       var star = (dateCat && cat.key === dateCat) ? ' <span class="badge">데이트</span>' : '';
-      return '<div class="cat"><div class="cat-top"><span class="cat-name">' + cat.icon + ' ' + esc(cat.key) + star + '</span>' +
+      return '<div class="cat" role="button" tabindex="0" data-action="sum-cat" data-cat="' + esc(cat.key) + '" aria-label="' + esc(cat.key) + ' 분류별로 보기"><div class="cat-top"><span class="cat-name">' + cat.icon + ' ' + esc(cat.key) + star + '</span>' +
         '<span class="cat-amt">' + wonUnit(cat.amount) + '<small>' + share + '%</small></span></div>' +
         '<div class="cat-bar"><i style="width:' + Math.max(2, Math.round(cat.amount / max * 100)) + '%;background:' + cat.color + '"></i></div></div>';
     }).join('');
-    return '<div class="card"><div class="card-h"><h2>분류별 지출</h2><span class="sub">' + c.byCategory.length + '개 분류</span></div>' + rows + '</div>';
+    return '<div class="card"><div class="card-h"><h2>분류별 지출</h2><span class="sub">' + c.byCategory.length + '개 분류 · 누르면 그 분류만</span></div>' + rows + '</div>';
+  }
+
+  /* ================= 결산 › 분류별 (원하는 분류만 모아 보기) =================
+     분류 하나를 고르면 이번 결산에서 그 분류에 집힌 금액을 '분류별 지출' 과 똑같은
+     범위(변동지출 + 고정지출 + 구독 + 할부 회차)로 모아 합계와 내역을 보여 준다. */
+  function categoryDetail(c, key){
+    var list = (c.expenseEntries || []).filter(function(e){ return e.category === key; });
+    var entryTotal = list.reduce(function(s, e){ return s + e.amount; }, 0);
+    var fixedItems = (c.recurring ? (state.data.fixed || []) : []).filter(function(f){ return f.active !== false && f.category === key; });
+    var subItems = (c.recurring && key === '구독') ? (state.data.subs || []).filter(function(s){ return s.active !== false; }) : [];
+    var instItems = [];
+    (state.data.installments || []).forEach(function(i){
+      var amt = instMonthlyForCycle(i, c.key);
+      if (amt > 0 && i.category === key) instItems.push({ item:i, amount:amt });
+    });
+    function sum(list2, get){ return list2.reduce(function(s, x){ return s + get(x); }, 0); }
+    var fixedTotal = sum(fixedItems, function(f){ return Number(f.amount) || 0; });
+    var subTotal = sum(subItems, function(s){ return Number(s.amount) || 0; });
+    var instTotal = sum(instItems, function(x){ return x.amount; });
+    return {
+      key: key, list: list, entryTotal: entryTotal, count: list.length,
+      fixedItems: fixedItems, fixedTotal: fixedTotal,
+      subItems: subItems, subTotal: subTotal,
+      instItems: instItems, instTotal: instTotal,
+      total: entryTotal + fixedTotal + subTotal + instTotal, shown: list.length + fixedItems.length + subItems.length + instItems.length
+    };
+  }
+
+  function categoryEntriesHtml(list){
+    var html = '', lastDate = '';
+    list.forEach(function(e){
+      if (e.date !== lastDate){
+        var d = dateFromYmd(e.date);
+        var daySum = list.filter(function(x){ return x.date === e.date; }).reduce(function(s, x){ return s + x.amount; }, 0);
+        html += '<div class="date-head"><span>' + fmtDateShort(d) + '</span><span class="dh-sum num">' + (daySum ? '−' + wonUnit(daySum) : '') + '</span></div>';
+        lastDate = e.date;
+      }
+      html += entryRowHtml(e);
+    });
+    return '<div class="list">' + html + '</div>';
+  }
+
+  function categoryView(c){
+    var cats = c.byCategory || [];
+    if (!cats.length) {
+      return '<div class="card"><div class="card-h"><h2>분류별 결산</h2></div>' +
+        '<div class="empty"><div class="e-ico">🗂️</div><div class="e-t">이 결산 기간에는 지출이 없어요</div>' +
+        '<div class="e-s">지출을 기록하면 여기서 분류를 골라 합계와 내역을 따로 모아 볼 수 있어요.</div></div></div>';
+    }
+    var cur = cats.some(function(x){ return x.key === state.sumCat; }) ? state.sumCat : cats[0].key;
+    var info = catInfo(meta(), cur, 'expense');
+    var d = categoryDetail(c, cur);
+    var share = c.totalExpense > 0 ? Math.round(d.total / c.totalExpense * 100) : 0;
+    var when = isCurrentCycle() ? '이번 결산' : fmtDot(c.key) + ' 결산';
+
+    var picker = '<div class="catpick-row" role="group" aria-label="분류 고르기">' + cats.map(function(x){
+      return '<button type="button" data-action="sum-cat" data-cat="' + esc(x.key) + '" class="' + (x.key === cur ? 'on' : '') + '" aria-pressed="' + (x.key === cur ? 'true' : 'false') + '">' +
+        x.icon + ' ' + esc(x.key) + '</button>';
+    }).join('') + '</div>';
+
+    var kindBits = [];
+    if (d.count) kindBits.push('변동' + d.count);
+    if (d.fixedItems.length) kindBits.push('고정' + d.fixedItems.length);
+    if (d.subItems.length) kindBits.push('구독' + d.subItems.length);
+    if (d.instItems.length) kindBits.push('할부' + d.instItems.length);
+
+    var hero = '<div class="mini-hero" style="margin-top:10px">' +
+      '<div><div class="mh-k">' + info.icon + ' ' + esc(cur) + ' · ' + when + '</div>' +
+        '<div class="mh-v num">' + won(d.total) + '<small>원</small></div>' +
+        '<div class="hint" style="margin-top:4px">총 지출의 ' + share + '% · ' + d.shown + '건</div></div>' +
+      '<div class="mh-side">' + kindBits.join(' · ') + '</div></div>';
+
+    var entriesHtml = d.list.length
+      ? '<div class="sheet-divider"></div><div class="sc-t" style="font-size:12.5px;margin-bottom:2px">변동지출 내역<span class="sc-s" style="margin-left:6px">' + d.count + '건 · ' + wonUnit(d.entryTotal) + '</span></div>' + categoryEntriesHtml(d.list)
+      : '<div class="sheet-divider"></div><div class="hint">이 분류에 직접 기록한 변동지출 내역은 없어요.' + (d.total ? ' 아래 정기 결제만 이 분류에 집혔습니다.' : '') + '</div>';
+
+    var extra = '';
+    if (d.fixedItems.length){
+      extra += '<div class="sc-t" style="font-size:12px;margin:12px 0 2px">고정지출</div>' + d.fixedItems.map(function(f){
+        return '<div class="cat-line"><span class="cl-k">🧾 ' + esc(f.name) + ' <span class="cl-s">매월 ' + f.day + '일 · ' + esc(f.method) + '</span></span>' +
+          '<span class="cl-v">' + wonUnit(f.amount) + '</span></div>';
+      }).join('');
+    }
+    if (d.subItems.length){
+      extra += '<div class="sc-t" style="font-size:12px;margin:12px 0 2px">구독</div>' + d.subItems.map(function(s){
+        return '<div class="cat-line"><span class="cl-k">🔁 ' + esc(s.name) + ' <span class="cl-s">매월 ' + s.day + '일</span></span>' +
+          '<span class="cl-v">' + wonUnit(s.amount) + '</span></div>';
+      }).join('');
+    }
+    if (d.instItems.length){
+      extra += '<div class="sc-t" style="font-size:12px;margin:12px 0 2px">할부 (이번 결산 회차)</div>' + d.instItems.map(function(x){
+        return '<div class="cat-line"><span class="cl-k">💳 ' + esc(x.item.name) + ' <span class="cl-s">월 ' + wonUnit(x.item.monthly) + ' · ' + x.item.months + '개월</span></span>' +
+          '<span class="cl-v">' + wonUnit(x.amount) + '</span></div>';
+      }).join('');
+    }
+
+    var main = '<div class="card"><div class="card-h"><h2>분류별 결산</h2><span class="sub">' + when + ' · ' + c.range.shortLabel + '</span></div>' +
+      picker + hero + entriesHtml + extra +
+      '<div class="btn-row" style="margin-top:13px">' +
+        '<button class="btn btn-sm btn-soft" data-action="filter-category" data-cat="' + esc(cur) + '">내역 탭에서 보기</button>' +
+        '<button class="btn btn-sm" data-action="cat-manage">분류 관리</button></div></div>';
+
+    var all = '<div class="card"><div class="card-h"><h2>분류별 합계</h2><span class="sub">누르면 그 분류를 봅니다</span></div>' +
+      cats.map(function(x){
+        return '<button type="button" class="cat-line" data-action="sum-cat" data-cat="' + esc(x.key) + '" style="width:100%;text-align:left;background:none">' +
+          '<span class="cl-k">' + x.icon + ' ' + esc(x.key) + (x.key === cur ? ' <span class="badge">보는 중</span>' : '') + '</span>' +
+          '<span class="cl-v">' + wonUnit(x.amount) + ' <span class="cl-s">' + (c.totalExpense > 0 ? Math.round(x.amount / c.totalExpense * 100) : 0) + '%</span></span></button>';
+      }).join('') + '</div>';
+
+    return main + all;
+  }
+
+  /* ================= 결산 › 충동구매 · 꼭 필요한 구매 ================= */
+  function purchaseStats(c){
+    var out = { need:[], impulse:[], none:[], needTotal:0, impulseTotal:0, noneTotal:0 };
+    (c.expenseEntries || []).forEach(function(e){
+      var p = entryPurchase(e);
+      if (p === 'need'){ out.need.push(e); out.needTotal += e.amount; }
+      else if (p === 'impulse'){ out.impulse.push(e); out.impulseTotal += e.amount; }
+      else { out.none.push(e); out.noneTotal += e.amount; }
+    });
+    out.count = (c.expenseEntries || []).length;
+    out.tagged = out.need.length + out.impulse.length;
+    out.taggedTotal = out.needTotal + out.impulseTotal;
+    return out;
+  }
+
+  /* 분류 선택 바텀시트 — 칩을 늘어놓던 입력칸을 버튼 하나 + 이 시트로 바꿨다.
+     지출/수입 분류를 2열 버튼으로 보여 주고, 고르면 즉시 입력칸에 들어간다. */
+  function categoryPickSheet(){
+    var type = (state.modal && state.modal.catType === 'income') ? 'income' : 'expense';
+    var list = catList(meta(), type);
+    var cur = state.entryCategory;
+    return '<div class="pickgrid" role="group" aria-label="분류 목록">' + list.map(function(c){
+      var on = c.key === cur;
+      return '<button type="button" class="' + (on ? 'on' : '') + '" data-action="pick-category" data-cat="' + esc(c.key) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="pg-ico">' + c.icon + '</span><span class="pg-n">' + esc(c.key) + '</span>' +
+        (on ? '<span class="pg-ck">✓</span>' : '') + '</button>';
+    }).join('') + '</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<button type="button" class="btn btn-soft btn-block" data-action="cat-manage">＋ 분류 추가 · 이름 바꾸기</button>' +
+      '<div class="hint" style="margin-top:8px">분류를 크게 보니 한 번에 골라집니다. 순서·이름·아이콘은 설정 › 항목 설정에서 바꿀 수 있어요.</div>';
+  }
+
+  function purchaseSegHtml(sel, attr){
+    var opts = [['', '미선택'], ['need', '꼭 필요한 구매'], ['impulse', '충동구매']];
+    var cur = purchaseKey(sel);
+    return opts.map(function(o){
+      var on = o[0] === cur;
+      return '<button type="button" class="' + (on ? 'on' : '') + (o[0] ? ' ' + o[0] : '') + '" data-' + attr + '="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
+    }).join('');
+  }
+
+  function purchaseListHtml(list){
+    if (!list.length) return '<div class="hint" style="margin-top:8px">해당하는 내역이 없어요.</div>';
+    return '<div class="list" style="margin-top:8px">' + list.map(function(e){
+      var info = catInfo(meta(), e.category, 'expense');
+      return '<div class="row" data-action="edit-entry" data-id="' + esc(e.id) + '" role="button" tabindex="0">' +
+        '<div class="avatar">' + info.icon + '</div><div class="row-main"><div class="row-t">' + esc(e.memo || e.category) + '</div>' +
+        '<div class="row-s">' + fmtDateShort(dateFromYmd(e.date)) + '<span class="sep">·</span>' + esc(e.category) +
+          (e.method ? '<span class="sep">·</span>' + esc(e.method) : '') + '</div></div>' +
+        '<div class="row-a num">' + wonUnit(e.amount) + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function purchaseCard(c, prev){
+    var s = purchaseStats(c);
+    var p = prev ? purchaseStats(prev) : null;
+    var impShare = s.taggedTotal > 0 ? Math.round(s.impulseTotal / s.taggedTotal * 100) : 0;
+    var open = state.openPurchase;
+
+    function box(key, icon, label){
+      var isNeed = key === 'need';
+      var amount = isNeed ? s.needTotal : s.impulseTotal;
+      var count = (isNeed ? s.need : s.impulse).length;
+      var sub = count + '건' + (s.taggedTotal > 0 ? ' · 고른 지출의 ' + Math.round(amount / s.taggedTotal * 100) + '%' : '');
+      return '<button type="button" class="pur-box' + (open === key ? ' on' : '') + '" data-action="purchase-toggle" data-purchase="' + key + '" aria-pressed="' + (open === key ? 'true' : 'false') + '">' +
+        '<span class="pb-k">' + icon + ' ' + label + '</span>' +
+        '<span class="pb-v">' + wonUnit(amount) + '</span>' +
+        '<span class="pb-s">' + sub + '</span></button>';
+    }
+
+    var bars = s.taggedTotal > 0
+      ? '<div class="pur-bar">' +
+          '<i style="width:' + (s.needTotal / s.taggedTotal * 100) + '%;background:var(--pos)"></i>' +
+          '<i style="width:' + (s.impulseTotal / s.taggedTotal * 100) + '%;background:#FF8A3D"></i></div>' +
+        '<div class="legend"><span><i class="dot" style="background:var(--pos)"></i>필요 ' + (100 - impShare) + '%</span>' +
+          '<span><i class="dot" style="background:#FF8A3D"></i>충동 ' + impShare + '%</span></div>'
+      : '';
+
+    var listBox = '';
+    if (open === 'need') listBox = purchaseListHtml(s.need);
+    else if (open === 'impulse') listBox = purchaseListHtml(s.impulse);
+
+    var hint = s.tagged > 0
+      ? (s.none.length ? '아직 안 고른 지출 ' + s.none.length + '건(' + wonUnit(s.noneTotal) + ')은 합계에서 빠져 있어요.' : '')
+      : '아직 구매 성격을 고른 지출이 없어요. 내역을 기록할 때 미선택 · 꼭 필요한 구매 · 충동구매 중에 고를 수 있어요.';
+    if (hint && p && (p.tagged > 0) && s.tagged > 0){
+      hint += ' 지난 결산: 충동 ' + wonUnit(p.impulseTotal) + ' · 필요 ' + wonUnit(p.needTotal);
+    }
+
+    return '<div class="card"><div class="card-h"><h2>🛍️ 충동구매 · 꼭 필요한 구매</h2>' +
+      '<span class="sub">' + (s.tagged ? '고른 지출 ' + s.tagged + '건 / 전체 변동지출 ' + s.count + '건' : '이번 결산') + '</span></div>' +
+      '<div class="pur-grid">' + box('need', '✅', '꼭 필요한 구매') + box('impulse', '⚡', '충동구매') + '</div>' +
+      bars +
+      (hint ? '<div class="hint" style="margin-top:7px">' + hint + '</div>' : '') +
+      listBox +
+      '<div class="btn-row" style="margin-top:11px">' +
+        '<button class="btn btn-sm btn-soft" data-action="filter-purchase" data-purchase="impulse">⚡ 충동구매 내역</button>' +
+        '<button class="btn btn-sm btn-soft" data-action="filter-purchase" data-purchase="need">✅ 필수구매 내역</button></div>' +
+    '</div>';
   }
 
   function upcomingHtml(){
@@ -4178,6 +4481,7 @@ function cardAlertBodyTemplate(token){
     var prev = computeCycle(shiftYm(state.cycle, -1), state.data, today());
     var body;
     if (state.sumView === 'weekly') body = weeklyView(c);
+    else if (state.sumView === 'category') body = categoryView(c);
     else if (state.sumView === 'card') body = cardView(c);
     else if (state.sumView === 'account') body = accountView(c);
     else if (state.sumView === 'annual') body = annualView();
@@ -4187,7 +4491,7 @@ function cardAlertBodyTemplate(token){
 
   function summaryBody(c, prev){
     var welcome = isDataEmpty() ? welcomeHtml() : '';
-    var left = '<div class="col">' + heroHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + '</div>';
+    var left = '<div class="col">' + heroHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + purchaseCard(c, prev) + '</div>';
     var right = '<div class="col">' + dateCard(c, prev) + categoryHtml(c) + (isCurrentCycle() ? upcomingHtml() : '') + '</div>';
     return syncBannerHtml() + welcome + '<div class="two-col">' + left + right + '</div>';
   }
@@ -4949,14 +5253,31 @@ function cardAlertBodyTemplate(token){
       b.classList.toggle('transfer', type === 'transfer');
     });
 
-    var chips = document.getElementById('entryChips');
     if (!isTransfer) {
       var list = catList(meta(), state.entryType);
       var exists = list.some(function(c){ return c.key === state.entryCategory; });
       if (!exists) state.entryCategory = list[0] ? list[0].key : '기타';
-      chips.innerHTML = list.map(function(c){
-        return '<button type="button" class="chip' + (c.key === state.entryCategory ? ' on' : '') + '" data-action="pick-category" data-cat="' + esc(c.key) + '">' + c.icon + ' ' + esc(c.key) + '</button>';
-      }).join('');
+      /* 분류 선택 버튼 — 칩을 늘어놓는 대신 지금 고른 분류 하나만 보여 주고, 누르면 바텀시트에서 고른다 */
+      var catIco = document.getElementById('entryCatIco');
+      var catName = document.getElementById('entryCatName');
+      var catBtn = document.getElementById('entryCategoryBtn');
+      var catMeta = catInfo(meta(), state.entryCategory, state.entryType);
+      if (catIco) catIco.textContent = catMeta.icon;
+      if (catName) catName.textContent = state.entryCategory || '분류 선택';
+      if (catBtn) catBtn.setAttribute('aria-label', '분류 선택 · 지금 ' + (state.entryCategory || '없음'));
+    }
+
+    /* 구매 성격(미선택 · 꼭 필요한 구매 · 충동구매) — 지출에만 묻는다 */
+    var purField = document.getElementById('entryPurchaseField');
+    if (purField) purField.hidden = isTransfer || isIncome;
+    var purSeg = document.getElementById('entryPurchaseSeg');
+    if (purSeg){
+      $$('button', purSeg).forEach(function(b){
+        var v = purchaseKey(b.getAttribute('data-entry-purchase'));
+        b.classList.toggle('on', v === purchaseKey(state.entryPurchase));
+        b.classList.toggle('need', v === 'need');
+        b.classList.toggle('impulse', v === 'impulse');
+      });
     }
 
     document.getElementById('entryFormTitle').textContent = state.editingEntry ? '내역 수정' : '빠른 기록';
@@ -4968,6 +5289,7 @@ function cardAlertBodyTemplate(token){
   function resetEntryForm(keepDate){
     state.editingEntry = null;
     state.payMode = 'single';
+    state.entryPurchase = '';
     document.getElementById('entryAmount').value = '';
     clearMoneyPreview('entryAmount');
     document.getElementById('entryMemo').value = '';
@@ -4983,6 +5305,7 @@ function cardAlertBodyTemplate(token){
     state.editingEntry = entry.id;
     state.entryType = entry.type;
     state.entryCategory = entry.category;
+    state.entryPurchase = entryPurchase(entry);
     state.payMode = isInstEntry(entry) ? 'installment' : 'single';
     state.instMonths = instEntryMonths(entry) || state.instMonths;
     document.getElementById('entryAmount').value = won(entry.amount);
@@ -5012,6 +5335,7 @@ function cardAlertBodyTemplate(token){
     if (cardPay) account = '';   /* 카드 결제는 출금계좌를 따로 두지 않는다(&체크는 연결 계좌) */
     var toAccount = '';
     var category = state.entryCategory;
+    var purchase = type === 'expense' ? purchaseKey(state.entryPurchase) : '';
     var memo = document.getElementById('entryMemo').value.trim();
     if (!amount || amount <= 0) { toast('금액을 입력해 주세요'); return; }
     if (!dateFromYmd(date)) { toast('날짜를 확인해 주세요'); return; }
@@ -5035,6 +5359,7 @@ function cardAlertBodyTemplate(token){
         t.category = category; t.method = method; t.account = account; t.memo = memo;
         t.toAccount = toAccount;
         t.instMonths = instMonths;
+        if (purchase) t.purchase = purchase; else if (t.purchase) delete t.purchase;
         syncEntryInstallment(state.data, t);
       }
       toast(instMonths ? '할부 ' + instMonths + '개월로 수정했어요' : '수정했어요');
@@ -5044,6 +5369,7 @@ function cardAlertBodyTemplate(token){
         method: method, account: account, toAccount: toAccount, amount: amount, memo: memo,
         instMonths: instMonths, instId: ''
       };
+      if (purchase) created.purchase = purchase;
       state.data.entries.push(created);
       if (instMonths) syncEntryInstallment(state.data, created);
       toast(instMonths
@@ -5057,13 +5383,17 @@ function cardAlertBodyTemplate(token){
   }
 
   function filteredEntries(list){
-    var f = state.entryFilter;
+    var f = state.entryFilter || { mode:'all', method:'' };
     if (f.mode === 'date') {
       var dc = meta().dateCategory;
       return dc ? list.filter(function(e){ return e.category === dc; }) : [];
     }
     if (f.mode === 'method') return list.filter(function(e){ return e.type === 'expense' && (e.method || '기타') === f.method; });
     if (f.mode === 'transfer') return list.filter(function(e){ return e.type === 'transfer'; });
+    /* 구매 성격으로 모아 보기 — 충동구매만 / 꼭 필요한 구매만 */
+    if (f.mode === 'purchase') return list.filter(function(e){ return e.type === 'expense' && entryPurchase(e) === purchaseKey(f.purchase); });
+    /* 분류 하나만 모아 보기 — 결산 › 분류별에서 넘어온다 */
+    if (f.mode === 'category') return list.filter(function(e){ return e.type === 'expense' && e.category === f.category; });
     return list;
   }
 
@@ -5087,6 +5417,8 @@ function cardAlertBodyTemplate(token){
       rowSub = rowMeta.join('<span class="sep">·</span>');
       if (instM) rowSub = '<span class="badge">할부 ' + instM + '개월 · 월 ' + wonUnit(instMonthlyPlan(e.amount, instM)) + '</span>' + rowSub;
       if (debitCard) rowSub = '<span class="badge debit">체크</span>' + rowSub;
+      var pur = entryPurchase(e);
+      if (pur) rowSub = '<span class="badge ' + (pur === 'need' ? 'need' : 'impulse') + '">' + PURCHASE_SHORT[pur] + '</span>' + rowSub;
     }
     var rowTitle = e.memo || (isTransfer ? '계좌 이체' : e.category);
     var amtCls = isTransfer ? 'transfer' : isIncome ? 'income' : instM ? 'transfer' : '';
@@ -5324,12 +5656,25 @@ function cardAlertBodyTemplate(token){
     }).join('');
     sel.value = state.entryFilter.mode === 'method' ? state.entryFilter.method : '';
 
+    var purSel = document.getElementById('filterPurchase');
+    if (purSel) purSel.value = state.entryFilter.mode === 'purchase' ? purchaseKey(state.entryFilter.purchase) : '';
+
     var chipAll = document.getElementById('fChipAll');
     var chipDate = document.getElementById('fChipDate');
     var chipTransfer = document.getElementById('fChipTransfer');
+    var chipCat = document.getElementById('fChipCat');
     chipAll.classList.toggle('on', state.entryFilter.mode === 'all');
     chipDate.classList.toggle('on', state.entryFilter.mode === 'date');
     chipTransfer.classList.toggle('on', state.entryFilter.mode === 'transfer');
+    if (chipCat){
+      var catMode = state.entryFilter.mode === 'category' && !!state.entryFilter.category;
+      chipCat.hidden = !catMode;
+      chipCat.classList.toggle('on', catMode);
+      if (catMode){
+        var cmInfo = catInfo(meta(), state.entryFilter.category, 'expense');
+        chipCat.textContent = cmInfo.icon + ' ' + state.entryFilter.category + ' ✕';
+      }
+    }
 
     var list = filteredEntries(c.entries);
     var sumOut = 0, sumIn = 0, trCount = 0, trTotal = 0, instCount = 0, instTotal = 0;
@@ -5344,7 +5689,11 @@ function cardAlertBodyTemplate(token){
     if (trCount) sub += ' / 이체 ' + trCount + '건 ' + wonUnit(trTotal);
     if (instCount) sub += ' / 할부 ' + instCount + '건 ' + wonUnit(instTotal) + '(원금)';
     if (state.entryFilter.mode !== 'all') {
-      var fLabel = state.entryFilter.mode === 'date' ? '데이트' : state.entryFilter.mode === 'transfer' ? '이체' : state.entryFilter.method;
+      var fLabel = state.entryFilter.mode === 'date' ? '데이트'
+        : state.entryFilter.mode === 'transfer' ? '이체'
+        : state.entryFilter.mode === 'purchase' ? (PURCHASE_LABELS[purchaseKey(state.entryFilter.purchase)] || '구매 성격')
+        : state.entryFilter.mode === 'category' ? state.entryFilter.category
+        : state.entryFilter.method;
       sub = fLabel + ' 필터 · ' + sub;
     }
     document.getElementById('entriesSub').textContent = sub;
@@ -5674,6 +6023,9 @@ function cardAlertBodyTemplate(token){
       '</div>' +
       '<div class="field" id="emCategoryField"' + (isTransfer ? ' hidden' : '') + '><label for="eCategory">분류</label>' +
         '<select class="input" id="eCategory">' + categoryOptions(e.category, isIncome ? 'income' : 'expense') + '</select></div>' +
+      '<div class="field" id="emPurchaseField"' + ((isIncome || isTransfer) ? ' hidden' : '') + '><label>구매 성격 (선택)</label>' +
+        '<div class="seg purchase" id="emPurchaseSeg">' + purchaseSegHtml(entryPurchase(e), 'em-purchase') + '</div>' +
+        '<div class="hint">충동구매 · 꼭 필요한 구매를 골라 두면 결산과 내역에서 따로 모아 볼 수 있어요.</div></div>' +
       '<div class="form-grid' + (hideMethod || !showAccount ? ' is-single' : '') + '" id="emGrid">' +
         '<div class="field" id="emMethodField"' + (hideMethod ? ' hidden' : '') + '><label for="eMethod">결제수단</label>' +
           '<select class="input" id="eMethod">' + methodOptions(e.method) + '</select></div>' +
@@ -6057,6 +6409,8 @@ function cardAlertBodyTemplate(token){
       html = modalShell('카드 설정', cardSettingForm(m.method));
     } else if (m.type === 'cardPaste') {
       html = modalShell('알림·문자 붙여넣기', cardPasteForm());
+    } else if (m.type === 'categoryPick') {
+      html = modalShell(m.catType === 'income' ? '분류 선택 · 수입' : '분류 선택 · 지출', categoryPickSheet());
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -6188,6 +6542,9 @@ function cardAlertBodyTemplate(token){
         if (!eFrom || !eTo) { toast('출금·입금 계좌를 모두 골라 주세요'); return; }
         if (eFrom === eTo) { toast('출금 계좌와 입금 계좌가 같아요. 다른 계좌를 골라 주세요'); return; }
       }
+      var ePurSeg = document.getElementById('emPurchaseSeg');
+      var ePurOn = ePurSeg ? ePurSeg.querySelector('.on') : null;
+      var ePurchase = eType === 'expense' ? purchaseKey(ePurOn ? ePurOn.getAttribute('data-em-purchase') : '') : '';
       if (ex) {
         ex.amount = eAmount; ex.date = eDate; ex.type = eType;
         ex.memo = g('eMemo').value.trim();
@@ -6201,6 +6558,7 @@ function cardAlertBodyTemplate(token){
         }
         if (eType !== 'expense') ex.instMonths = 0;
         if (eType === 'expense' && isDebitCard(state.data, eMethod)) ex.instMonths = 0;  /* 체크는 즉시 출금 */
+        if (ePurchase) ex.purchase = ePurchase; else if (ex.purchase) delete ex.purchase;
         syncEntryInstallment(state.data, ex);
       }
       state.cycle = cycleKeyForDate(dateFromYmd(eDate));
@@ -6393,6 +6751,8 @@ function cardAlertBodyTemplate(token){
       if (meta().dateCategory === key) meta().dateCategory = newName;
       if (meta().savingCategory === key) meta().savingCategory = newName;
       if (state.entryCategory === key) state.entryCategory = newName;
+      if (state.sumCat === key) state.sumCat = newName;
+      if (state.entryFilter.mode === 'category' && state.entryFilter.category === key) state.entryFilter.category = newName;
     } else if (kind === 'method') {
       if (newName !== key && meta().methods.indexOf(newName) >= 0) { toast('같은 이름이 이미 있어요'); return; }
       var idx = meta().methods.indexOf(key);
@@ -6438,6 +6798,8 @@ function cardAlertBodyTemplate(token){
       if (kind === 'expense') meta().expenseCategories = nextList; else meta().incomeCategories = nextList;
       if (meta().dateCategory === key) meta().dateCategory = null;
       if (meta().savingCategory === key) meta().savingCategory = null;
+      if (state.sumCat === key) state.sumCat = '';
+      if (state.entryFilter.mode === 'category' && state.entryFilter.category === key) state.entryFilter = { mode:'all', method:'' };
     } else if (kind === 'method') {
       if (meta().methods.length <= 1) { toast('결제수단은 하나 이상 남겨야 해요'); return; }
       var used2 = countMethodUse(key);
@@ -6615,6 +6977,46 @@ function cardAlertBodyTemplate(token){
         renderEntries();
         toast(el.getAttribute('data-method') + ' 내역만 보는 중');
         break;
+      case 'filter-category': {
+        var fcat = el.getAttribute('data-cat') || state.sumCat || '';
+        state.entryFilter = { mode:'category', method:'', category: fcat };
+        setTab('entries');
+        renderEntries();
+        focusEntryList();
+        toast((fcat || '분류') + ' 내역만 보는 중');
+        break;
+      }
+      case 'filter-purchase': {
+        var fp = purchaseKey(el.getAttribute('data-purchase'));
+        state.entryFilter = { mode: fp ? 'purchase' : 'all', method:'', purchase: fp };
+        setTab('entries');
+        renderEntries();
+        focusEntryList();
+        toast((PURCHASE_LABELS[fp] || '구매 성격') + ' 내역만 보는 중');
+        break;
+      }
+      case 'sum-cat':
+        state.sumCat = el.getAttribute('data-cat') || '';
+        state.sumView = 'category';
+        renderSummary();
+        break;
+      case 'purchase-toggle': {
+        var ptk = purchaseKey(el.getAttribute('data-purchase'));
+        state.openPurchase = state.openPurchase === ptk ? null : ptk;
+        renderSummary();
+        break;
+      }
+      case 'open-category-pick':
+        if (state.entryType === 'transfer') break;
+        openModal('categoryPick', null, { catType: state.entryType === 'income' ? 'income' : 'expense' });
+        break;
+      case 'cat-manage': {
+        var catKind = (state.modal && state.modal.catType === 'income') ? 'income'
+          : (state.entryType === 'income' ? 'income' : 'expense');
+        closeModal();
+        openModal('items', null, { itemsTab: catKind });
+        break;
+      }
 
       case 'open-settings': openModal('settings'); renderSyncUI(); loadCardAlertToken(); break;
       case 'open-sync': openModal('settings'); renderSyncUI(); break;
@@ -6726,10 +7128,13 @@ function cardAlertBodyTemplate(token){
         break;
       }
 
-      case 'pick-category':
+      case 'pick-category': {
         state.entryCategory = el.getAttribute('data-cat');
+        closeModal();
         renderEntryControls();
+        toast(state.entryCategory + ' 분류로 골랐어요');
         break;
+      }
 
       case 'export-json': exportJson(); break;
       case 'import-json': document.getElementById('importFile').click(); break;
@@ -6823,6 +7228,26 @@ function cardAlertBodyTemplate(token){
         return;
       }
 
+      /* 빠른 기록의 구매 성격 3지선 */
+      var purBtn = ev.target.closest ? ev.target.closest('[data-entry-purchase]') : null;
+      if (purBtn) {
+        state.entryPurchase = purchaseKey(purBtn.getAttribute('data-entry-purchase'));
+        renderEntryControls();
+        return;
+      }
+
+      /* 내역 수정 팝업의 구매 성격 3지선 */
+      var emPurBtn = ev.target.closest ? ev.target.closest('[data-em-purchase]') : null;
+      if (emPurBtn && state.modal) {
+        var emPurSeg = document.getElementById('emPurchaseSeg');
+        if (emPurSeg) Array.prototype.slice.call(emPurSeg.children).forEach(function(b){
+          var on = b === emPurBtn;
+          b.classList.toggle('on', on);
+          if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        return;
+      }
+
       var emType = ev.target.closest ? ev.target.closest('[data-em-type]') : null;
       if (emType && state.modal) {
         var t = emType.getAttribute('data-em-type');
@@ -6845,6 +7270,8 @@ function cardAlertBodyTemplate(token){
         if (emCat) emCat.hidden = isTransfer;
         var emTo = document.getElementById('emToAccountField');
         if (emTo) emTo.hidden = !isTransfer;
+        var emPurField = document.getElementById('emPurchaseField');
+        if (emPurField) emPurField.hidden = t !== 'expense';
         var catSel = document.getElementById('eCategory');
         if (catSel) catSel.innerHTML = categoryOptions(catSel.value, t === 'income' ? 'income' : 'expense');
         return;
@@ -6967,6 +7394,12 @@ function cardAlertBodyTemplate(token){
           if (!monCustom.hidden && !parseAmount(monCustom.value)) monCustom.value = String(Math.round(Number(state.instMonths) || 0) || '');
         }
         updateEntryInstHint();
+        return;
+      }
+      if (ev.target.id === 'filterPurchase') {
+        var pv = purchaseKey(ev.target.value);
+        state.entryFilter = pv ? { mode:'purchase', method:'', purchase:pv } : { mode:'all', method:'' };
+        renderEntries();
         return;
       }
       if (ev.target.id === 'filterMethod') {
