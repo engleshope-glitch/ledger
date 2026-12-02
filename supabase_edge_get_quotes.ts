@@ -44,6 +44,8 @@ const CORS_HEADERS = {
 
 const MAX_TICKERS = 50;        // 한 번에 물어볼 수 있는 종목 수
 const HTTP_TIMEOUT_MS = 5000;  // 바깥 사이트 한 곳당 기다리는 시간
+const FALLBACK_TIMEOUT_MS = 2500; // 두 번째 이후 출처는 더 짧게 기다린다 (한 종목이 오래 붙잡지 않게)
+const TOTAL_BUDGET_MS = 12000; // 한 요청이 바깥 사이트에 쓰는 전체 시간 — 넘으면 남은 출처는 건너뛴다
 const QUOTE_TTL_MS = 15000;    // 같은 종목을 15초 안에 다시 물으면 받아 둔 값을 쓴다
 const FX_TTL_MS = 60000;       // 환율은 60초 동안 그대로
 const PARALLEL = 6;            // 바깥 사이트에 동시에 보내는 요청 수
@@ -137,9 +139,15 @@ function cacheSet(key, value, ttl) {
 
 /* ---------- 바깥 사이트 JSON 받기 (실패는 null) ---------- */
 
-async function getJson(url) {
+/* 이 요청이 바깥 사이트에 쓸 수 있는 시간의 끝. handleTickers 맨 앞에서 정한다.
+   (플랫폼의 함수 실행 시간 한도(무료 25초)를 넘기지 않도록 스스로 멈춘다) */
+let deadlineAt = 0;
+
+async function getJson(url, timeoutMs) {
+  if (deadlineAt && Date.now() > deadlineAt) return null;
+  const wait = Math.min(timeoutMs || HTTP_TIMEOUT_MS, deadlineAt ? Math.max(500, deadlineAt - Date.now()) : HTTP_TIMEOUT_MS);
   const controller = new AbortController();
-  const timer = setTimeout(function () { controller.abort(); }, HTTP_TIMEOUT_MS);
+  const timer = setTimeout(function () { controller.abort(); }, wait);
   try {
     const res = await fetch(url, {
       headers: {
@@ -283,6 +291,7 @@ async function domesticQuote(code) {
   /* basic 이 비었거나 지연될 때 — 실시간 polling 한 번 더 */
   const polling = await getJson(
     'https://polling.finance.naver.com/api/realtime/domestic/stock/' + encodeURIComponent(code),
+    FALLBACK_TIMEOUT_MS,
   );
   return parseDomesticPolling(polling);
 }
@@ -303,6 +312,7 @@ async function naverUsQuote(symbol) {
   for (const suffix of suffixes) {
     const json = await getJson(
       'https://api.stock.naver.com/stock/' + encodeURIComponent(symbol + suffix) + '/basic',
+      FALLBACK_TIMEOUT_MS,
     );
     const quote = parseNaverUs(json);
     if (quote) return quote;
@@ -316,6 +326,7 @@ async function nasdaqQuote(symbol) {
   for (const assetclass of classes) {
     const json = await getJson(
       'https://api.nasdaq.com/api/quote/' + encodeURIComponent(symbol) + '/info?assetclass=' + assetclass,
+      FALLBACK_TIMEOUT_MS,
     );
     const quote = parseNasdaq(json);
     if (quote) return quote;
@@ -351,6 +362,7 @@ async function usdKrwRate() {
     const json = await getJson(
       'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) +
         '?range=1d&interval=1d&includePrePost=false',
+      FALLBACK_TIMEOUT_MS,
     );
     const price = parseYahooMetaPrice(json);
     if (price && price > 0) {
@@ -398,6 +410,8 @@ function kstNow() {
 /* ---------- 요청 처리 ---------- */
 
 async function handleTickers(tickers) {
+  deadlineAt = Date.now() + TOTAL_BUDGET_MS;
+
   if (!tickers.length) {
     return jsonResponse(
       {

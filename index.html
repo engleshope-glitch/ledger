@@ -4557,6 +4557,17 @@ function cardAlertBodyTemplate(token){
       if (manual) toast('시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요');
     });
   }
+  /* 실시간 시세 함수 응답이 쓸 만한지 — 내 종목과 맞고, 달러 종목이면 환율도 있어야 한다.
+     (환율이 없으면 달러 시세를 원화로 바꿀 수 없으니 시세 파일로 넘긴다) */
+  function quoteModelUsable(data, model){
+    if (!model) return false;
+    var matched = quoteMatchCountIn(data, model), needsFx = false;
+    ((data && data.stocks) || []).forEach(function(s){
+      var q = model.quotes[normalizeTicker(s && s.ticker)];
+      if (q && q.currency === 'USD') needsFx = true;
+    });
+    return matched > 0 && (!needsFx || model.usdKrw > 0);
+  }
   /* ① 실시간 시세 함수(get-quotes) → 실패하면 ② quotes.json */
   function fetchQuotes(opts){
     opts = opts || {};
@@ -4580,8 +4591,8 @@ function cardAlertBodyTemplate(token){
       return (typeof r.json === 'function') ? r.json() : r;
     }).then(function(raw){
       var model = normalizeQuotesModel(raw);
-      /* 함수가 돌려준 시세가 내 종목과 하나도 안 맞으면 시세 파일로 넘어간다 */
-      if (!model || quoteMatchCountIn(state.data, model) === 0) throw new Error('실시간 시세에 맞는 종목 없음');
+      /* 함수가 돌려준 시세가 내 종목과 하나도 안 맞거나 달러 환율이 빠졌으면 시세 파일로 넘어간다 */
+      if (!quoteModelUsable(state.data, model)) throw new Error('실시간 시세에 쓸 수 있는 값이 없음');
       quotesLoading = false;
       finishQuotes(model, manual, 'live');
     }).then(null, function(){
