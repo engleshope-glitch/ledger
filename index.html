@@ -3880,6 +3880,8 @@ function cardAlertBodyTemplate(token){
       state.cycle = cycleKeyForDate(today());
       persist();
       renderAll();
+      /* 앱을 곧바로 닫아도 다른 기기에서 보이도록 클라우드에 바로 올려 둔다 */
+      if (Sync && Sync.isLoggedIn()) Sync.syncNow(function(){});
     }
     markCardInbox(ids);
     if (plan.add.length){
