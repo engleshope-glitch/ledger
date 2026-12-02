@@ -5704,7 +5704,7 @@ function cardAlertBodyTemplate(token){
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       field('구분 · 계좌', '<input class="input" id="stKind" maxlength="20" list="stockKindList" placeholder="ISA, 종합위탁, 연금저축, 일반" value="' + esc(s.kind) + '"><datalist id="stockKindList">' + kindPick + '</datalist>', '자유롭게 적어도 됩니다 (예: ISA, 종합위탁, 연금저축, 일반).') +
       field('종목명', '<input class="input" id="stName" maxlength="40" placeholder="예: TIGER 미국배당다우존스" value="' + esc(s.name) + '">') +
-      field('종목코드 (선택)', '<input class="input" id="stTicker" maxlength="20" placeholder="예: 005930 · 458730 · SCHD" value="' + esc(s.ticker) + '">', '국내는 6자리 코드, 미국은 티커(SCHD)를 넣으면 평일 장중·장마감 시세를 자동으로 받아 현재가에 반영합니다. 비워 두면 위에서 적은 현재가를 그대로 씁니다.') +
+      field('종목코드 (선택)', '<input class="input" id="stTicker" maxlength="20" placeholder="예: 005930 · 458730 · SCHD" value="' + esc(s.ticker) + '">', '국내는 6자리 코드, 미국은 티커(SCHD)를 넣으면 앱을 열 때와 🔄 를 누를 때 실시간 시세를 받아 현재가에 반영합니다(못 받으면 평일 장중·장마감 시세 파일로). 비워 두면 위에서 적은 현재가를 그대로 씁니다.') +
       '<div class="form-grid">' +
         field('보유 수량 (주)', '<input class="input num" id="stQty" inputmode="decimal" placeholder="예: 10 또는 10.5" value="' + (s.qty ? fmtQty(s.qty) : '') + '">') +
         field('평균 매수가', moneyInput('stAvg', s.avgPrice ? won(s.avgPrice) : '')) +
