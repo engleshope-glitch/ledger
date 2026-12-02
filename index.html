@@ -30,6 +30,9 @@ html{-webkit-text-size-adjust:100%}
   --shadow:0 2px 12px rgba(15,23,42,.04),0 1px 2px rgba(15,23,42,.03);
   --shadow-lg:0 10px 30px rgba(15,23,42,.08);
   --radius:20px; --switch-off:#DDE2E8; --overlay:rgba(17,24,39,.42);
+  /* 하단 안전영역: 웹(브라우저)은 기기 안전영역,
+     앱(WebView)은 네이티브가 넘겨 준 px(setSafeArea)로 덮어써서 딱 한 번만 쓴다. */
+  --safe-b:env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -77,7 +80,7 @@ h1,h2,h3,p{margin:0}
 .icon-btn:active{transform:scale(.96)}
 
 /* layout */
-.app-main{max-width:1080px;margin:0 auto;padding:12px 14px calc(88px + env(safe-area-inset-bottom))}
+.app-main{max-width:1080px;margin:0 auto;padding:12px 14px calc(88px + var(--safe-b))}
 .stack{display:flex;flex-direction:column;gap:12px}
 .stack-sm{display:flex;flex-direction:column;gap:12px}
 .view{display:none}
@@ -85,7 +88,7 @@ h1,h2,h3,p{margin:0}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* tabbar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;gap:2px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:var(--nav-bg);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid rgba(15,23,42,.05)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;gap:2px;padding:8px 6px calc(8px + var(--safe-b));background:var(--nav-bg);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid rgba(15,23,42,.05)}
 .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 2px;border-radius:14px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:-.02em}
 .tabbar button svg{width:22px;height:22px;stroke-width:1.7}
 .tabbar button.on{color:var(--accent);font-weight:800}
@@ -310,6 +313,13 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .pick-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:13px 2px;border-top:1px solid var(--card-line);font-size:14px;font-weight:700;color:var(--text)}
 .pick-row:first-child{border-top:0}
 .pick-row.on{color:var(--accent-2)}
+/* 설정 › 고급 도구 접기 · 결산 탭 집중 집계 다시 켜기 */
+.adv{margin-top:10px;border-top:1px solid var(--card-line);padding-top:8px}
+.adv>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);padding:5px 0}
+.adv>summary::-webkit-details-marker{display:none}
+.adv>summary::after{content:'▾';font-size:11px;line-height:1;transition:.15s}
+.adv[open]>summary::after{content:'▴'}
+.adv .adv-body{padding-top:6px}
 .pick-row .pg-ck{color:var(--accent);font-weight:800}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 17px;border-radius:14px;font-size:15px;font-weight:700;letter-spacing:-.02em;border:0;background:var(--card-2);color:var(--text);white-space:nowrap;transition:transform .1s,background .15s}
 .btn svg{width:18px;height:18px;flex:none}
@@ -504,7 +514,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 
 /* sheet */
 .sheet-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:var(--overlay);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:fade .16s ease}
-.sheet{width:100%;max-width:560px;max-height:91dvh;overflow-y:auto;background:var(--card);border-radius:24px 24px 0 0;padding:8px 18px calc(20px + env(safe-area-inset-bottom));animation:slideup .24s cubic-bezier(.22,.9,.3,1);box-shadow:0 -12px 40px rgba(15,23,42,.16)}
+.sheet{width:100%;max-width:560px;max-height:91dvh;overflow-y:auto;background:var(--card);border-radius:24px 24px 0 0;padding:8px 18px calc(20px + var(--safe-b));animation:slideup .24s cubic-bezier(.22,.9,.3,1);box-shadow:0 -12px 40px rgba(15,23,42,.16)}
 @keyframes slideup{from{transform:translateY(24px);opacity:.7}to{transform:none;opacity:1}}
 .sheet-grab{width:38px;height:4px;border-radius:999px;background:var(--line);margin:8px auto 12px}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
@@ -535,7 +545,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .iadd{display:flex;gap:6px;margin-top:12px;align-items:center}
 .iadd .input{height:42px;font-size:13.5px}
 .iadd .i-ico-input{width:52px;text-align:center;padding:0 4px}
-#toast{position:fixed;left:50%;bottom:calc(94px + env(safe-area-inset-bottom));transform:translate(-50%,14px);background:#191F28;color:#fff;font-size:13px;font-weight:700;padding:12px 18px;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.28);opacity:0;pointer-events:none;transition:.22s;z-index:80;max-width:calc(100vw - 40px);text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(94px + var(--safe-b));transform:translate(-50%,14px);background:#191F28;color:#fff;font-size:13px;font-weight:700;padding:12px 18px;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.28);opacity:0;pointer-events:none;transition:.22s;z-index:80;max-width:calc(100vw - 40px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* sync pill / banner / card */
@@ -934,7 +944,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.22';
+var APP_VERSION = '2.23';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -3690,6 +3700,7 @@ function cardAlertBodyTemplate(token){
     instMonths: 3,
     year: new Date().getFullYear(),
     modal: null,
+    modalStack: [],           /* 하위 시트를 닫으면 돌아갈 모달들 */
     openWeek: null,
     openDate: false,
     storageOk: true,
@@ -4074,7 +4085,14 @@ function cardAlertBodyTemplate(token){
     box.innerHTML = cardParseResultHtml(p);
   }
 
+  /* APK 안인지 — 웹(브라우저)에는 window.LedgerAndroid 가 없다 */
+  function isNativeApp(){
+    return !!(typeof window !== 'undefined' && window.LedgerAndroid && LedgerAndroid.openAppSettings);
+  }
+
+  /* 웹(브라우저)용 카드 알림 안내 — APK 안에서는 nativeCardHtml() 한 장으로 합쳐 보여 준다 */
   function cardAlertCardHtml(){
+    if (isNativeApp()) return '';
     var head = '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">MacroDroid</span></div></div>';
     if (!syncLogged()){
       return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' + head +
@@ -4722,10 +4740,20 @@ function cardAlertBodyTemplate(token){
     host.innerHTML = '<div class="stack">' + (state.sumView === 'annual' ? '' : periodCard()) + subnav() + body + '</div>';
   }
 
+  /* 집중 집계 카드를 숨긴 상태 — 결산 탭 안에서 다시 켤 수 있게 작은 카드 하나만 남긴다 */
+  function focusOffHtml(){
+    if (focusHead()) return '';
+    return '<div class="card" id="focusOffCard">' +
+      '<div class="card-h" style="margin-bottom:6px"><h2>🎯 집중 집계</h2><span class="sub">꺼짐</span></div>' +
+      '<div class="hint">자주 보는 분류를 고르면 이 자리에 이번 결산 지출을 모아 보여 줍니다.</div>' +
+      '<button class="btn btn-soft btn-sm btn-block" type="button" style="margin-top:10px" data-action="focus-pick">⚙ 집중 집계 켜기</button>' +
+      '</div>';
+  }
+
   function summaryBody(c, prev){
     var welcome = isDataEmpty() ? welcomeHtml() : '';
     var left = '<div class="col">' + heroHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + purchaseCard(c, prev) + '</div>';
-    var right = '<div class="col">' + dateCard(c, prev) + categoryHtml(c) + (isCurrentCycle() ? upcomingHtml() : '') + '</div>';
+    var right = '<div class="col">' + (focusHead() ? dateCard(c, prev) : focusOffHtml()) + categoryHtml(c) + (isCurrentCycle() ? upcomingHtml() : '') + '</div>';
     return syncBannerHtml() + welcome + '<div class="two-col">' + left + right + '</div>';
   }
 
@@ -6512,23 +6540,6 @@ function cardAlertBodyTemplate(token){
     out += '<option value="31"' + (cur === 31 ? ' selected' : '') + '>말일</option>';
     return out;
   }
-  function quickCatOptions(){
-    var cur = meta().entryQuickCategory;
-    var out = '<option value="">빠른 필터 칩 숨김</option>';
-    meta().expenseCategories.forEach(function(c){
-      out += '<option value="' + esc(c.key) + '"' + (cur === c.key ? ' selected' : '') + '>' + c.icon + ' ' + esc(c.key) + '</option>';
-    });
-    return out;
-  }
-  function focusChipInputs(){
-    var keys = focusCategoriesOf(meta());
-    return meta().expenseCategories.map(function(c){
-      var on = keys.indexOf(c.key) >= 0;
-      return '<label class="pick-chip' + (on ? ' on' : '') + '">' +
-        '<input type="checkbox" data-set-focus="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
-        '<span>' + c.icon + ' ' + esc(c.key) + '</span></label>';
-    }).join('');
-  }
   function startCycleManual(){ return !!(state.data.meta && state.data.meta.startCycle); }
   function startCycleHintText(){
     var auto = inferStartCycle(state.data, today());
@@ -6553,22 +6564,45 @@ function cardAlertBodyTemplate(token){
     return out;
   }
 
+  /* APK(네이티브 앱)에서만 보이는 설정 카드 — 카드 알림 안내와 앱 설정 진입을 한 장으로 합쳤다.
+     알림 권한·자동 입력 켜기/끄기·최근 인식 기록·위젯 스타일·PC용 링크는 앱 설정 화면에 있고,
+     SQL 복사·파서 테스트 같은 개발용 도구는 접어 둔다. */
+  function nativeCardHtml(){
+    if (!isNativeApp()) return '';
+    return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' +
+      '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">앱 내장</span></div></div>' +
+      '<div class="hint">이 앱이 카드사 앱 알림을 <b>직접 읽어</b> 결제만 골라 클라우드로 보냅니다. 가계부를 열 때 지출 내역으로 자동으로 적힙니다. <b>MacroDroid는 필요 없어요.</b> 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
+      (syncLogged() ? '' : '<div class="hint" style="margin-top:6px">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다.</div>') +
+      '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-settings">⚙ 앱 설정 열기</button>' +
+      '<div class="hint" style="margin-top:6px">앱 설정에서 <b>알림 접근 권한</b>·<b>자동 입력 켜기/끄기</b>·<b>최근 인식 기록</b>·<b>＋ 빠른 기록 위젯 스타일</b>·<b>PC용 링크</b>를 모두 정할 수 있어요.</div>' +
+      '<div class="btn-row" style="margin-top:8px">' +
+        '<button type="button" class="btn btn-sm" data-action="pc-link-copy">💻 PC용 링크 복사</button>' +
+        '<button type="button" class="btn btn-soft btn-sm" data-action="pc-link-share">📤 공유</button>' +
+      '</div>' +
+      '<details class="adv"><summary>고급 · 개발용 도구</summary><div class="adv-body">' +
+        '<div class="sc-t" style="font-size:12.5px;margin-bottom:6px">Supabase 준비 (처음 한 번)</div>' +
+        '<button type="button" class="btn btn-soft btn-sm btn-block" data-action="card-sql-copy">📋 SQL 복사</button>' +
+        '<div class="hint" style="margin-top:6px">이미 준비돼 있으면 그대로 두세요. Supabase 대시보드 › SQL Editor 에 붙여넣고 <b>Run</b> 하면 됩니다.</div>' +
+        '<div class="sc-t" style="font-size:12.5px;margin:12px 0 6px">파서 테스트</div>' +
+        '<textarea class="input" id="cardTestText" rows="3" placeholder="예) [현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인"></textarea>' +
+        '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:8px" data-action="card-parse-test">🔍 파싱해 보기</button>' +
+        '<div id="cardTestResult" style="margin-top:8px"></div>' +
+        '<div class="hint" style="margin-top:10px">지원 앱: ' + esc(CARD_ALERT_APPS.join(' · ')) + '. 취소·거절·입금·광고 알림은 넣지 않습니다.</div>' +
+      '</div></details>' +
+      '</div>';
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
-    return '<div class="stack-sm">' + syncCardHtml() + cardAlertCardHtml() +
+    return '<div class="stack-sm">' +
       '<div class="card" style="padding:12px">' +
-        '<div class="sc-h"><div class="sc-t">🎯 결산 · 내역 화면</div></div>' +
+        '<div class="sc-h"><div class="sc-t">🎯 결산 설정</div></div>' +
+        '<div class="hint" style="margin-top:-4px;margin-bottom:10px">집중 집계 분류와 빠른 필터 칩은 <b>결산 탭 카드 ⚙</b>·<b>내역 탭 ⚙</b>에서 바로 바꿉니다.</div>' +
         '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
           '<div class="field"><label for="setCycleDay">결산 기준일</label>' +
             '<select class="input" id="setCycleDay">' + cycleDayOptions() + '</select>' +
             '<div class="hint" id="setCycleDayHint">' + cyclePeriodHint() + '</div></div>' +
-          '<div class="field"><label>집중 집계 분류 <span style="color:var(--muted);font-weight:600">— 결산 탭 카드</span></label>' +
-            '<div class="pick-chips" id="setFocusChips">' + focusChipInputs() + '</div>' +
-            '<div class="hint">여러 개를 고르면 한 카드에 합쳐 보여 줍니다. 모두 끄면 카드가 숨겨집니다.</div></div>' +
-          '<div class="field"><label for="setQuickCat">내역 탭 빠른 필터 칩</label>' +
-            '<select class="input" id="setQuickCat">' + quickCatOptions() + '</select>' +
-            '<div class="hint">결산 탭 집중 집계와 따로 저장됩니다. 숨김을 고르면 칩이 사라집니다.</div></div>' +
           '<div class="field"><label for="setStartCycle">가계부 시작 주기</label>' +
             '<select class="input" id="setStartCycle">' + startCycleOptions() + '</select>' +
             '<div class="hint">' + startCycleHintText() + '</div></div>' +
@@ -6576,6 +6610,10 @@ function cardAlertBodyTemplate(token){
         '</form></div>' +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="open-items"><span class="si-ico">🏷️</span><span>항목 설정<span class="si-sub">분류 · 카드(신용·체크)/결제수단 · 계좌 추가·이름 변경·삭제</span></span></button>' +
+      '</div>' +
+      syncCardHtml() +
+      (nativeCardHtml() || cardAlertCardHtml()) +
+      '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
         '<button class="sheet-item" data-action="load-sample"><span class="si-ico">🧪</span><span>샘플 데이터 넣기<span class="si-sub">예시 값으로 화면을 먼저 둘러보기</span></span></button>' +
@@ -6777,24 +6815,56 @@ function cardAlertBodyTemplate(token){
     if (m.type === 'stock') updateStockPreview();
   }
 
+  /* 모달을 열면 지금 열려 있던 모달을 스택에 쌓아 둔다.
+     하위 시트(항목 설정 · 카드 설정 …)를 ✕·뒤로가기로 닫으면 그 아래 모달로 한 단계씩 돌아온다. */
   function openModal(type, id, extra){
+    var prev = state.modal;
+    state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null };
+    if (extra) Object.keys(extra).forEach(function(k){ state.modal[k] = extra[k]; });
+    if (prev) state.modalStack.push(prev);
+    else state.modalStack = [];
+    renderModal();
+  }
+  /* 한 단계 뒤로 — 스택이 비었으면 false */
+  function goBackModal(){
+    if (!state.modalStack.length) return false;
+    state.modal = state.modalStack.pop();
+    renderModal();
+    return true;
+  }
+  function closeModal(){ state.modal = null; state.modalStack = []; renderModal(); }
+  function openModalReplace(type, id, extra){
     state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null };
     if (extra) Object.keys(extra).forEach(function(k){ state.modal[k] = extra[k]; });
     renderModal();
   }
-  function closeModal(){ state.modal = null; renderModal(); }
   /* 카드 설정 팝업을 닫으면 열어 준 화면(항목 설정)으로 돌아간다 */
   function modalReturnTo(back){
     if (back !== 'items') return false;
-    state.modal = null;
-    openModal('items', null, { itemsTab:'method' });
+    if (goBackModal()){
+      if (state.modal && state.modal.type === 'items'){ state.modal.itemsTab = 'method'; state.modal.editing = null; renderModal(); }
+      return true;
+    }
+    openModalReplace('items', null, { itemsTab:'method' });
     return true;
   }
   function dismissModal(){
+    if (goBackModal()) return;
     var back = state.modal && state.modal.returnTo;
     if (back && modalReturnTo(back)) return;
     closeModal();
   }
+
+  /* APK(안드로이드) 시스템 뒤로가기 — 열린 모달/시트가 있으면 한 단계씩 닫고, 없으면 false 를 돌려 앱이 기본 동작을 하게 한다 */
+  window.__handleLedgerBack = function(){
+    try {
+      if (!state.modal) return false;
+      dismissModal();
+      return true;
+    } catch (e) { return false; }
+  };
+  /* 열린 모달이 있는지 — 네이티브가 뒤로가기에서 참고할 수 있게 */
+  window.__ledgerModalOpen = function(){ return !!(state && state.modal); };
 
   function updateInstHelper(){
     if (!state.modal || state.modal.type !== 'inst') return;
@@ -6987,20 +7057,8 @@ function cardAlertBodyTemplate(token){
       var cdEl = g('setCycleDay');
       if (cdEl) state.data.meta.cycleStartDay = cycleStartDayOf({ cycleStartDay: cdEl.value });
       CYCLE_START_DAY = cycleStartDayOf(state.data.meta);
-      /* 집중 집계 분류 (여러 개 · 모두 끄면 숨김) */
-      var pickedSettingsFocus = [];
-      $$('#setFocusChips input[type="checkbox"]').forEach(function(cb){
-        if (cb.checked) pickedSettingsFocus.push(cb.getAttribute('data-set-focus'));
-      });
-      state.data.meta.focusCategories = pickedSettingsFocus;
-      state.data.meta.dateCategory = pickedSettingsFocus.length === 1 ? pickedSettingsFocus[0] : null;
-      /* 내역 탭 빠른 필터 칩 */
-      var qcEl = g('setQuickCat');
-      if (qcEl){
-        var qcVal = String(qcEl.value || '');
-        state.data.meta.entryQuickCategory = qcVal || null;
-        if (!qcVal && state.entryFilter.mode === 'quick') state.entryFilter = { mode:'all', method:'' };
-      }
+      /* 집중 집계 분류·빠른 필터 칩은 이제 각 탭의 ⚙에서 바꾼다.
+         (설정 화면에 그 칸이 없는데 여기서 비우면 저장할 때마다 사용자의 선택이 지워진다) */
       state.cycle = cycleKeyForDate(today());
       state.calCycle = cycleKeyForDate(today());
       toast('설정을 저장했어요 · 결산 ' + cycleStartDayLabel() + ' 기준');
@@ -7013,7 +7071,7 @@ function cardAlertBodyTemplate(token){
       });
       var back = m.returnTo;
       persist();
-      if (back === 'items') { openModal('items', null, { itemsTab:'method' }); renderAll(); }
+      if (back === 'items') { modalReturnTo('items'); renderAll(); }
       else { closeModal(); renderAll(); }
       toast('카드 이용기간을 저장했어요');
       return;
@@ -7456,6 +7514,9 @@ function cardAlertBodyTemplate(token){
       }
 
       case 'open-settings': openModal('settings'); renderSyncUI(); loadCardAlertToken(); break;
+      case 'native-settings': try { LedgerAndroid.openAppSettings(); } catch (e) {} break;
+      case 'pc-link-copy': try { LedgerAndroid.copyPcLink(); } catch (e) {} break;
+      case 'pc-link-share': try { LedgerAndroid.sharePcLink(); } catch (e) {} break;
       case 'open-sync': openModal('settings'); renderSyncUI(); break;
       case 'card-token-issue': issueCardAlertToken(); break;
       case 'card-token-copy': copyCardText(cardAlertTokenValue(), '토큰을 복사했어요'); break;
@@ -7610,12 +7671,18 @@ function cardAlertBodyTemplate(token){
   function exportJson(){
     try {
       var payload = { app:'jinhyun-ledger', version:2, exportedAt:new Date().toISOString(), data: state.data };
-      var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+      var jsonText = JSON.stringify(payload, null, 2);
+      var d = new Date();
+      var fileName = '가계부-백업-' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) + '.json';
+      /* APK 안에서는 브라우저 다운로드 대신 앱이 파일로 저장한다(다운로드 폴더) */
+      if (typeof window !== 'undefined' && window.LedgerAndroid && LedgerAndroid.saveBackup){
+        try { LedgerAndroid.saveBackup(fileName, jsonText); toast('JSON 파일을 저장했어요 · 다운로드 폴더'); return; } catch (e) {}
+      }
+      var blob = new Blob([jsonText], { type:'application/json' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
-      var d = new Date();
       a.href = url;
-      a.download = '가계부-백업-' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) + '.json';
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 1000);
@@ -7762,7 +7829,7 @@ function cardAlertBodyTemplate(token){
 
     document.addEventListener('change', function(ev){
       /* 분류 고르기 칩 — 체크 상태에 따라 색을 바꾼다 */
-      if (ev.target && (ev.target.hasAttribute('data-set-focus') || ev.target.hasAttribute('data-focus-cat'))){
+      if (ev.target && (ev.target.hasAttribute('data-focus-cat'))){
         var chipLabel = ev.target.closest ? ev.target.closest('.pick-chip') : null;
         if (chipLabel) chipLabel.classList.toggle('on', !!ev.target.checked);
         return;
@@ -7907,6 +7974,72 @@ function cardAlertBodyTemplate(token){
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+</script>
+<script>
+/* ================= 네이티브 앱(APK) 브리지 =================
+   APK 로 감쌀 때만 동작한다. 웹(깃허브 페이지)에서는 window.LedgerAndroid 가 없어 아래 코드가 전부 쉰다. */
+(function(){
+  var BR = (typeof window !== 'undefined') ? window.LedgerAndroid : null;
+  if (!BR) return;
+  var AUTH_KEY_NATIVE = 'jinhyun.ledger.auth.v1';
+  var CARD_TOKEN_KEY_NATIVE = 'jinhyun.ledger.cardToken.v1';
+
+  function readKey(key){
+    try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+  }
+  /* 앱(네이티브)이 카드 알림을 보낼 때 쓸 로그인 정보와 개인 토큰을 넘긴다 */
+  function pushState(){
+    try { BR.onPageState(readKey(AUTH_KEY_NATIVE), readKey(CARD_TOKEN_KEY_NATIVE)); } catch (e) {}
+  }
+
+  window.LedgerApp = {
+    pushState: pushState,
+    /* 앱이 넘겨 주는 하단 안전영역(내비게이션 바 높이, CSS px). 탭 바·본문·바텀시트가 이 값을 한 번만 쓴다. */
+    setSafeArea: function(bottom){
+      var v = Number(bottom);
+      if (!isFinite(v) || v < 0) v = 0;
+      try { document.documentElement.style.setProperty('--safe-b', v + 'px'); } catch (e) {}
+      return v;
+    },
+    /* 카드 알림이 서버에 들어간 직후 — 화면에 떠 있는 가계부가 바로 확인하게 한다 */
+    refreshCardAlerts: function(){
+      try {
+        var auth = '';
+        try { auth = localStorage.getItem(AUTH_KEY_NATIVE) || ''; } catch (e0) {}
+        if (!auth) return false;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-action','card-inbox-check');
+        b.style.display = 'none';
+        document.body.appendChild(b);
+        b.click();
+        setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 50);
+        return true;
+      } catch (e) { return false; }
+    },
+    /* 홈 화면 '빠른 기록(+)' 위젯 → 금액 입력칸에 바로 입력할 수 있는 상태로 */
+    focusQuickEntry: function(){
+      try {
+        var tab = document.querySelector('#tabbar [data-tab="entries"]');
+        if (tab) tab.click();
+        var form = document.getElementById('entryForm');
+        var amount = document.getElementById('entryAmount');
+        if (amount && amount.scrollIntoView) amount.scrollIntoView({ block:'center' });
+        else if (form && form.scrollIntoView) form.scrollIntoView({ block:'center' });
+        if (amount) {
+          if (typeof amount.select === 'function') { try { amount.select(); } catch (e0) {} }
+          try { amount.focus({ preventScroll:true }); } catch (e1) { amount.focus(); }
+        }
+        return !!(form && amount);
+      } catch (e) { return false; }
+    }
+  };
+
+  pushState();
+  window.addEventListener('load', pushState);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pushState(); });
+  setInterval(pushState, 5000);
 })();
 </script>
 <script>
