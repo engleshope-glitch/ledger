@@ -639,6 +639,96 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
   .badge.impulse{background:rgba(255,160,90,.18);color:#FFB07A}
   .seg.purchase button.on.impulse{color:#FFB07A}
 }
+/* ===== v2.21 — 빠른 기록 컴팩트 2열 · 달력 오늘 날짜 기본 선택 ===== */
+.entry-form{padding:14px;gap:9px}
+.entry-form .card-h{margin-bottom:0;align-items:center;flex-wrap:nowrap;gap:8px}
+.entry-form .card-h h2{font-size:15.5px}
+.entry-form .card-h .sub{padding-top:0;font-size:11px}
+.entry-form #entryPasteBtn{height:34px;padding:0 11px;border-radius:11px;font-size:12px;flex:none;margin-left:auto}
+.entry-form #entryTypeSeg{padding:3px;border-radius:12px}
+.entry-form #entryTypeSeg button{padding:8px 6px;font-size:12.5px;border-radius:9px}
+.entry-form .field{gap:4px}
+.entry-form .field > label{display:flex;align-items:baseline;gap:6px;min-height:14px;font-size:11.5px;line-height:1.2}
+.entry-form .lbl-note{margin-left:auto;min-width:0;font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry-form .input{height:42px;border-radius:12px;padding:0 10px;font-size:14px}
+.entry-form select.input{background-position:right 8px center;background-size:14px;padding-right:28px}
+.entry-form .money-wrap .input{height:44px;font-size:17.5px;padding-right:28px}
+.entry-form .money-wrap .unit{right:11px;font-size:12px}
+.entry-form #entryDate{padding:0 7px;font-size:13.5px;font-weight:700;letter-spacing:-.02em}
+.entry-form .seg{padding:3px;border-radius:12px;gap:2px}
+.entry-form .seg button{padding:8px 3px;border-radius:9px;font-size:11.5px}
+.entry-form .q2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+.entry-form .q2{grid-template-areas:"date method" "cat pay" "pur memo"}
+.entry-form .f-date{grid-area:date}
+.entry-form .f-method{grid-area:method}
+.entry-form .f-cat{grid-area:cat}
+.entry-form .f-pay{grid-area:pay}
+.entry-form .f-acc{grid-area:acc}
+.entry-form .f-toacc{grid-area:toacc}
+.entry-form .f-pur{grid-area:pur}
+.entry-form .f-memo{grid-area:memo}
+/* 수입: [날짜 | 입금계좌] [분류 | 메모] */
+.entry-form.mode-income .q2{grid-template-areas:"date acc" "cat memo"}
+/* 이체: [날짜 | 출금계좌] [입금계좌 | 메모] */
+.entry-form.mode-transfer .q2{grid-template-areas:"date acc" "toacc memo"}
+/* 지출 + 현금·계좌이체: 결제 방식 자리에 출금 계좌 */
+.entry-form.mode-expense.pay-account .q2{grid-template-areas:"date method" "cat acc" "pur memo"}
+/* 지출 + 체크카드: 결제 방식·출금 계좌 칸이 없으니 구매 성격을 빈자리에, 메모는 한 줄 전체 */
+.entry-form.mode-expense.pay-none .q2{grid-template-areas:"date method" "cat pur" "memo memo"}
+.entry-form .catpick{min-height:42px;padding:5px 8px;gap:7px;border-radius:12px}
+.entry-form .catpick .cp-ico{width:26px;height:26px;border-radius:8px;font-size:14px}
+.entry-form .catpick .cp-n{font-size:13.5px}
+.entry-form .catpick .cp-go{width:14px;padding:0;background:none;color:var(--muted);font-size:15px;font-weight:900;text-align:center}
+.entry-form .f-memo .input{padding:0 9px;font-size:13.5px}
+.entry-form .f-inst .inst-row{display:flex;gap:8px;align-items:center}
+.entry-form .f-inst .inst-row .input{flex:1;min-width:0}
+.entry-form .f-inst .inst-row select.input{flex:0 0 40%}
+.entry-form .f-inst .q-hint{flex:1;min-width:0;font-size:10.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry-form #entryAccountHint{display:none !important}
+.entry-form .btn-row .btn{height:46px;border-radius:12px;font-size:14.5px}
+@media (min-width:560px){
+  .entry-form{padding:17px;gap:11px}
+  .entry-form .card-h h2{font-size:16.5px}
+  .entry-form #entryPasteBtn{height:38px;font-size:13px}
+  .entry-form .field{gap:6px}
+  .entry-form .field > label{font-size:12px}
+  .entry-form .input{height:46px;font-size:15px;border-radius:13px}
+  .entry-form .money-wrap .input{height:48px;font-size:19px}
+  .entry-form #entryDate{font-size:14.5px;padding:0 11px}
+  .entry-form .seg button{padding:9px 6px;font-size:12.5px}
+  .entry-form .catpick{min-height:46px}
+  .entry-form .q2{gap:10px}
+  .entry-form .btn-row .btn{height:48px;font-size:15px}
+}
+@media (max-width:370px){
+  .entry-form{padding:12px;gap:8px}
+  .entry-form .q2{gap:6px}
+  .entry-form .input{height:40px;padding:0 8px;font-size:13.5px}
+  .entry-form .money-wrap .input{height:42px;font-size:16.5px}
+  .entry-form #entryDate{font-size:12.5px;padding:0 5px}
+  .entry-form .seg button{font-size:11px;padding:7px 2px}
+  .entry-form .catpick{min-height:40px;padding:4px 7px}
+  .entry-form .catpick .cp-n{font-size:12.5px}
+  .entry-form .f-memo .input{font-size:12.5px}
+}
+/* 화면 높이가 짧은 휴대폰(iPhone SE 등) — 저장 버튼이 첫 화면에 들어오도록 한 단계 더 좁혔습니다 */
+@media (max-height:720px) and (max-width:560px){
+  .app-main{padding-top:8px}
+  .entry-form{padding:11px;gap:7px}
+  .period{padding:6px}
+  .stack{gap:10px}
+  .entry-form .card-h h2{font-size:15px}
+  .entry-form #entryPasteBtn{height:30px;padding:0 9px;font-size:11.5px}
+  .entry-form .field{gap:3px}
+  .entry-form .field > label{min-height:12px;font-size:11px}
+  .entry-form #entryTypeSeg button{padding:7px 6px}
+  .entry-form .input{height:38px}
+  .entry-form .money-wrap .input{height:40px;font-size:17px}
+  .entry-form .catpick{min-height:38px;padding:4px 8px}
+  .entry-form .seg button{padding:7px 3px}
+  .entry-form .btn-row .btn{height:42px}
+  .viewbar .seg button{padding:7px 6px}
+}
 </style>
 </head>
 <body>
@@ -705,83 +795,81 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 
       <div class="card" id="calCard" hidden></div>
 
-      <form class="card stack-sm" id="entryForm" autocomplete="off" novalidate>
-        <div class="card-h" style="margin-bottom:2px">
+      <form class="card stack-sm entry-form" id="entryForm" autocomplete="off" novalidate>
+        <div class="card-h">
           <h2 id="entryFormTitle">빠른 기록</h2>
           <span class="sub" id="entryFormMode"></span>
-          <button type="button" class="btn btn-soft btn-sm" id="entryPasteBtn" data-action="card-paste" style="flex:none;margin-left:auto">📋 알림 붙여넣기</button>
+          <button type="button" class="btn btn-soft btn-sm" id="entryPasteBtn" data-action="card-paste">📋 알림 붙여넣기</button>
         </div>
-        <div class="seg" id="entryTypeSeg">
+        <div class="seg" id="entryTypeSeg" role="group" aria-label="기록 종류">
           <button type="button" class="on expense" data-entry-type="expense">지출</button>
           <button type="button" data-entry-type="income">수입</button>
           <button type="button" data-entry-type="transfer">이체</button>
         </div>
         <div class="field">
-          <label for="entryAmount">금액</label>
+          <label for="entryAmount">금액<span class="lbl-note">계산식 가능 · 12500+8000</span></label>
           <div class="money-wrap">
             <input class="input num" id="entryAmount" data-money-expr inputmode="text" autocomplete="off" placeholder="0">
             <span class="unit">원</span>
           </div>
           <div class="expr-preview" id="entryAmountPreview" aria-live="polite"></div>
-          <div class="hint">계산식을 그대로 쳐도 됩니다 (예: 12500+8000, 35000*3).</div>
         </div>
-        <div class="form-grid" id="entryGrid">
-          <div class="field">
+        <div class="form-grid q2" id="entryGrid">
+          <div class="field f-date">
             <label for="entryDate">날짜</label>
             <input class="input" type="date" id="entryDate">
           </div>
-          <div class="field" id="entryMethodField">
-            <label for="entryMethod">결제수단</label>
+          <div class="field f-method" id="entryMethodField">
+            <label for="entryMethod">결제수단<span class="lbl-note" id="entryMethodNote"></span></label>
             <select class="input" id="entryMethod"></select>
           </div>
-        </div>
-        <div class="field" id="entryAccountField">
-          <label for="entryAccount" id="entryAccountLabel">출금 계좌 (선택)</label>
-          <select class="input" id="entryAccount"></select>
-          <div class="hint" id="entryAccountHint">계좌이체·현금이면 계좌를 골라 주세요. 카드 결제는 비워 두면 됩니다.</div>
-        </div>
-        <div class="hint" id="entryCardHint" hidden></div>
-        <div class="field" id="entryToAccountField" hidden>
-          <label for="entryToAccount">입금 계좌</label>
-          <select class="input" id="entryToAccount"></select>
-        </div>
-        <div class="field" id="entryCategoryField">
-          <label>분류</label>
-          <button type="button" class="catpick" id="entryCategoryBtn" data-action="open-category-pick" aria-haspopup="dialog" aria-label="분류 선택">
-            <span class="cp-ico" id="entryCatIco">🏷️</span>
-            <span class="cp-main"><span class="cp-k">선택한 분류</span><span class="cp-n" id="entryCatName">분류 선택</span></span>
-            <span class="cp-go">바꾸기</span>
-          </button>
-          <div class="hint">누르면 분류를 한 번에 고를 수 있어요. 분류 추가·이름 바꾸기는 설정 › 항목 설정에서.</div>
-        </div>
-        <div class="field" id="entryPayField" hidden>
-          <label>결제 방식</label>
-          <div class="seg" id="entryPaySeg">
-            <button type="button" class="on" data-pay-mode="single">일시불</button>
-            <button type="button" data-pay-mode="installment">할부</button>
+          <div class="field f-cat" id="entryCategoryField">
+            <label>분류</label>
+            <button type="button" class="catpick" id="entryCategoryBtn" data-action="open-category-pick" aria-haspopup="dialog" aria-label="분류 선택">
+              <span class="cp-ico" id="entryCatIco">🏷️</span>
+              <span class="cp-main"><span class="cp-n" id="entryCatName">분류 선택</span></span>
+              <span class="cp-go" aria-hidden="true">›</span>
+            </button>
+          </div>
+          <div class="field f-pay" id="entryPayField" hidden>
+            <label>결제 방식</label>
+            <div class="seg" id="entryPaySeg" role="group" aria-label="결제 방식">
+              <button type="button" class="on" data-pay-mode="single">일시불</button>
+              <button type="button" data-pay-mode="installment">할부</button>
+            </div>
+          </div>
+          <div class="field f-acc" id="entryAccountField">
+            <label for="entryAccount" id="entryAccountLabel">출금 계좌 (선택)</label>
+            <select class="input" id="entryAccount"></select>
+            <div class="hint" id="entryAccountHint">계좌이체·현금이면 계좌를 골라 주세요. 카드 결제는 비워 두면 됩니다.</div>
+          </div>
+          <div class="field f-toacc" id="entryToAccountField" hidden>
+            <label for="entryToAccount">입금 계좌</label>
+            <select class="input" id="entryToAccount"></select>
+          </div>
+          <div class="field f-pur" id="entryPurchaseField">
+            <label>구매 성격</label>
+            <div class="seg purchase" id="entryPurchaseSeg" role="group" aria-label="구매 성격">
+              <button type="button" class="on" data-entry-purchase="" aria-label="구매 성격 미선택">미선택</button>
+              <button type="button" data-entry-purchase="need" aria-label="꼭 필요한 구매" title="꼭 필요한 구매">필수</button>
+              <button type="button" data-entry-purchase="impulse" aria-label="충동구매" title="충동구매">충동</button>
+            </div>
+          </div>
+          <div class="field f-memo">
+            <label for="entryMemo">메모</label>
+            <input class="input" id="entryMemo" maxlength="40" placeholder="예: 점심 국밥">
           </div>
         </div>
-        <div class="field" id="entryInstField" hidden>
-          <label for="entryInstMonths">할부 개월 수</label>
-          <select class="input" id="entryInstMonths"></select>
-          <input class="input num" id="entryInstMonthsCustom" type="number" inputmode="numeric" min="2" max="120" placeholder="개월 수 직접 입력" hidden>
-          <div class="hint" id="entryInstHint">할부로 기록하면 할부 탭에 자동으로 등록되고, 결산·카드에는 매달 할부금만 잡힙니다.</div>
-        </div>
-        <div class="field" id="entryPurchaseField">
-          <label>구매 성격 <span style="font-weight:600;color:var(--muted)">(선택)</span></label>
-          <div class="seg purchase" id="entryPurchaseSeg" role="group" aria-label="구매 성격">
-            <button type="button" class="on" data-entry-purchase="">미선택</button>
-            <button type="button" data-entry-purchase="need">꼭 필요한 구매</button>
-            <button type="button" data-entry-purchase="impulse">충동구매</button>
+        <div class="field f-inst" id="entryInstField" hidden>
+          <label for="entryInstMonths">할부 개월</label>
+          <div class="inst-row">
+            <select class="input" id="entryInstMonths"></select>
+            <input class="input num" id="entryInstMonthsCustom" type="number" inputmode="numeric" min="2" max="120" placeholder="개월 직접 입력" hidden>
+            <div class="hint q-hint" id="entryInstHint">할부로 기록하면 할부 탭에 자동으로 등록되고, 결산·카드에는 매달 할부금만 잡힙니다.</div>
           </div>
-          <div class="hint">나중에 결산·내역에서 충동구매만, 꼭 필요한 구매만 따로 모아 볼 수 있어요.</div>
-        </div>
-        <div class="field">
-          <label for="entryMemo">메모</label>
-          <input class="input" id="entryMemo" maxlength="40" placeholder="예: 점심 국밥">
         </div>
         <div class="btn-row">
-          <button class="btn btn-primary" type="submit" id="entrySubmit">기록 추가</button>
+          <button class="btn btn-primary" type="submit" id="entrySubmit">저장</button>
           <button class="btn" type="button" id="entryCancel" hidden style="flex:none;width:auto">취소</button>
         </div>
       </form>
@@ -831,7 +919,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.20';
+var APP_VERSION = '2.21';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1050,6 +1138,8 @@ function daysBetween(a, b){ return Math.round((startOfDay(b) - startOfDay(a)) / 
 function fmtMd(d){ return pad2(d.getMonth()+1) + '.' + pad2(d.getDate()); }
 function fmtDot(ym){ var p = parseYm(ym); return p.y + '.' + pad2(p.m); }
 function fmtDateShort(d){ return fmtMd(d) + ' (' + WEEKDAYS[d.getDay()] + ')'; }
+/* 달력에서 고른 날 — 연·월·일을 모두 보여 준다 */
+function fmtFullDate(d){ return d.getFullYear() + '.' + fmtMd(d) + ' (' + WEEKDAYS[d.getDay()] + ')'; }
 function sameYmd(a, b){ return !!a && !!b && ymd(a) === ymd(b); }
 
 /* ---------- 급여일 결산 주기 (15일 · 주말이면 직전 금요일) ---------- */
@@ -4019,7 +4109,7 @@ function cardAlertBodyTemplate(token){
       '<div class="field"><label for="cardPasteText">카드 결제 알림·문자를 붙여넣으세요</label>' +
         '<textarea class="input" id="cardPasteText" rows="4" placeholder="예) [현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인"></textarea></div>' +
       '<button type="button" class="btn btn-primary btn-block" data-action="card-paste-apply">입력 폼에 채우기</button>' +
-      '<div class="hint">금액·결제수단·분류·가맹점(메모)·할부 개월을 알아서 채웁니다. 저장은 입력 폼의 <b>기록 추가</b>로 해 주세요.</div>' +
+      '<div class="hint">금액·결제수단·분류·가맹점(메모)·할부 개월을 알아서 채웁니다. 저장은 입력 폼의 <b>저장</b> 버튼으로 해 주세요.</div>' +
       '</div>';
   }
 
@@ -5157,10 +5247,11 @@ function cardAlertBodyTemplate(token){
     if (!host) return;
     var amount = parseAmount(document.getElementById('entryAmount').value);
     var months = entryMonthsFieldValue();
-    if (!months){ host.textContent = '할부 개월 수를 골라 주세요 (2~120개월).'; return; }
-    if (amount <= 0){ host.textContent = months + '개월 할부 · 금액을 입력하면 월 할부금을 계산해 드립니다. 할부 탭에 자동 등록됩니다.'; return; }
-    host.innerHTML = months + '개월 · 월 <b>' + wonUnit(instMonthlyPlan(amount, months)) + '</b> · 합계 ' + wonUnit(amount) +
-      '<br>할부 탭에 자동 등록되고, 결산·카드에는 매달 할부금만 잡힙니다.';
+    host.title = '';
+    if (!months){ host.textContent = '개월 수를 골라 주세요 (2~120)'; return; }
+    if (amount <= 0){ host.textContent = '금액을 넣으면 월 할부금을 계산해요'; return; }
+    host.innerHTML = '월 <b>' + wonUnit(instMonthlyPlan(amount, months)) + '</b>';
+    host.title = months + '개월 할부 · 합계 ' + wonUnit(amount) + ' · 할부 탭에 자동 등록';
   }
 
   function renderEntryControls(){
@@ -5188,7 +5279,6 @@ function cardAlertBodyTemplate(token){
     tSel.value = (keepT && accountById(state.data, keepT)) ? keepT : '';
 
     document.getElementById('entryMethodField').hidden = hideMethod;
-    document.getElementById('entryGrid').classList.toggle('is-single', hideMethod);
     document.getElementById('entryCategoryField').hidden = isTransfer;
     document.getElementById('entryToAccountField').hidden = !isTransfer;
 
@@ -5200,20 +5290,42 @@ function cardAlertBodyTemplate(token){
     var showAccount = isTransfer || isIncome || bankMethod;
     document.getElementById('entryAccountField').hidden = !showAccount;
 
-    var cardHint = document.getElementById('entryCardHint');
-    if (cardHint){
-      var linked = debit ? accountById(state.data, cardLinkedAccount(state.data, method)) : null;
-      var settle = (!debit && !bankMethod) ? accountById(state.data, cardSettleAccount(state.data, method)) : null;
-      cardHint.hidden = hideMethod || bankMethod;
-      cardHint.innerHTML = !debit
-        ? '<b>카드</b> 결제는 다음 달 청구 예정액으로 잡혀요. 출금계좌를 따로 고를 필요가 없어요.' +
-          (settle ? ' <b>결제계좌</b> ' + esc(settle.name) + '에서 청구일에 빠져나갑니다.' : '')
-        : '<b>체크카드</b> · ' + (linked ? esc(linked.name) : '연결 계좌 없음') + '에서 바로 출금됩니다. 할부 없이 일시불로 기록해요.';
+    /* 결제수단 라벨 옆 한 줄 메모 — v2.20의 긴 카드 안내문을 짧은 표시로 줄이고 전문은 툴팁에 담는다 */
+    var methodNote = document.getElementById('entryMethodNote');
+    if (methodNote){
+      var noteTxt = '', noteTitle = '';
+      if (!hideMethod && !bankMethod){
+        if (debit){
+          var linkedAcc = accountById(state.data, cardLinkedAccount(state.data, method));
+          noteTxt = '바로 출금';
+          noteTitle = '체크카드 · ' + (linkedAcc ? linkedAcc.name : '연결 계좌 없음') + '에서 바로 출금됩니다. 할부 없이 일시불로 기록해요.';
+        } else {
+          var settleAcc = accountById(state.data, cardSettleAccount(state.data, method));
+          noteTxt = '다음 달 청구';
+          noteTitle = '카드 결제는 다음 달 청구 예정액으로 잡혀요. 출금계좌를 따로 고를 필요가 없어요.' +
+            (settleAcc ? ' 결제계좌 ' + settleAcc.name + '에서 청구일에 빠져나갑니다.' : '');
+        }
+      }
+      methodNote.textContent = noteTxt;
+      if (noteTitle) methodNote.title = noteTitle; else methodNote.removeAttribute('title');
+    }
+
+    /* 2열 배치 — 모드별로 칸 위치를 정한다(지출: 날짜|결제수단 · 분류|결제방식/계좌 · 구매성격|메모) */
+    var formEl = document.getElementById('entryForm');
+    if (formEl){
+      formEl.classList.toggle('mode-expense', !isIncome && !isTransfer);
+      formEl.classList.toggle('mode-income', isIncome);
+      formEl.classList.toggle('mode-transfer', isTransfer);
     }
 
     /* 할부: 카드 결제일 때만 고를 수 있다. 체크카드는 즉시 출금이라 일시불만 된다. */
     var payOk = !hideMethod && !isBankMethod(mSel.value) && !debit;
     if (!payOk) state.payMode = 'single';
+    if (formEl){
+      var noSide = !isIncome && !isTransfer && !bankMethod && !payOk;
+      formEl.classList.toggle('pay-account', !isIncome && !isTransfer && bankMethod);
+      formEl.classList.toggle('pay-none', noSide);
+    }
     var payField = document.getElementById('entryPayField');
     if (payField) payField.hidden = !payOk;
     var paySeg = document.getElementById('entryPaySeg');
@@ -5282,7 +5394,7 @@ function cardAlertBodyTemplate(token){
 
     document.getElementById('entryFormTitle').textContent = state.editingEntry ? '내역 수정' : '빠른 기록';
     document.getElementById('entryFormMode').textContent = state.editingEntry ? '수정 중' : '';
-    document.getElementById('entrySubmit').textContent = state.editingEntry ? '수정 저장' : '기록 추가';
+    document.getElementById('entrySubmit').textContent = state.editingEntry ? '수정 저장' : '저장';
     document.getElementById('entryCancel').hidden = !state.editingEntry;
   }
 
@@ -5601,7 +5713,7 @@ function cardAlertBodyTemplate(token){
       var rows = dayList.map(entryRowHtml).join('') +
         (dex ? dex.items.map(calExtraRowHtml).join('') : '');
       dayHtml = '<div class="cal-day">' +
-        '<div class="cal-day-h"><span>' + (dd ? fmtDateShort(dd) : esc(state.calDay)) + ' 내역</span>' +
+        '<div class="cal-day-h"><span>' + (dd ? fmtFullDate(dd) : esc(state.calDay)) + ' 내역</span>' +
           '<span class="nums">' + (bits.join(' · ') || (dayList.length ? dayList.length + '건' : '')) + '</span></div>' +
         (rows ? '<div class="list">' + rows + '</div>'
               : '<div class="cal-hint">이 날은 기록이 없어요</div>') +
@@ -5631,14 +5743,18 @@ function cardAlertBodyTemplate(token){
   function setEntryView(v){
     var next = v === 'calendar' ? 'calendar' : 'list';
     state.entryView = next;
-    if (next === 'calendar'){
-      state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
-      state.calCycle = cycleKeyForDate(today());
-      state.calDay = ymd(today());
-    }
+    if (next === 'calendar') calResetToToday();
     try { storeSet(ENTRY_VIEW_KEY, next); } catch (e) {}
     renderEntryView();
     try { window.scrollTo({ top:0, behavior:'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+  }
+
+  /* 달력 화면에 들어올 때는 언제나 오늘 날짜(연·월·일)를 골라 둔 상태로 연다 */
+  function calResetToToday(){
+    var t = today();
+    if (calModeNow() === 'cycle') state.calCycle = cycleKeyForDate(t);
+    else state.calMonth = ymKey(t.getFullYear(), t.getMonth() + 1);
+    state.calDay = ymd(t);
   }
 
   function renderEntries(){
@@ -5835,9 +5951,15 @@ function cardAlertBodyTemplate(token){
 
   /* ================= tabs ================= */
   function setTab(tab){
+    var prevTab = state.tab;
     state.tab = tab;
     $$('.view').forEach(function(v){ v.classList.toggle('active', v.getAttribute('data-view') === tab); });
     $$('#tabbar button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    /* 내역 탭의 달력 화면으로 들어가면 오늘 날짜를 골라 둔 상태로 보여 준다 */
+    if (tab === 'entries' && state.entryView === 'calendar' && prevTab !== 'entries'){
+      calResetToToday();
+      renderCalendar();
+    }
     try { window.scrollTo({ top:0, behavior:'smooth' }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -7442,17 +7564,16 @@ function cardAlertBodyTemplate(token){
       state.quotes = normalizeQuotesModel(cachedQuotes);
       if (state.quotes) applyQuotes(state.data, state.quotes);
     }
-    var savedView = storeGet(ENTRY_VIEW_KEY);
     var savedCalMode = storeGet(CAL_MODE_KEY);
     if (savedCalMode === 'calendar' || savedCalMode === 'month' || savedCalMode === 'cycle'){
       state.calMode = savedCalMode === 'month' ? 'month' : 'cycle';
     }
+    /* v2.21 — 앱을 열면 언제나 내역 탭 › 목록 보기에서 빠른 기록 폼을 바로 쓸 수 있게 시작한다 */
+    state.tab = 'entries';
+    state.entryView = 'list';
     state.calCycle = cycleKeyForDate(today());
-    if (savedView === 'calendar'){
-      state.entryView = 'calendar';
-      state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
-      state.calDay = ymd(today());
-    }
+    state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
+    state.calDay = ymd(today());
     document.getElementById('entryDate').value = ymd(today());
     bind();
     renderAll();
