@@ -1,18 +1,18 @@
 {
-  "updatedAt": "2026-12-02T09:37:27+09:00",
-  "usdKrw": 1326.3,
+  "updatedAt": "2026-12-02T12:05:47+09:00",
+  "usdKrw": 1326.5,
   "quotes": {
     "005930": {
-      "price": 199050,
+      "price": 194600,
       "currency": "KRW",
       "name": "삼성전자",
-      "changeRate": 3.03
+      "changeRate": 0.72
     },
     "458730": {
-      "price": 14805,
+      "price": 14820,
       "currency": "KRW",
       "name": "TIGER 미국배당다우존스",
-      "changeRate": -0.13
+      "changeRate": -0.03
     },
     "SCHD": {
       "price": 35.33,
@@ -21,10 +21,10 @@
       "changeRate": -0.31
     },
     "161510": {
-      "price": 21575,
+      "price": 21510,
       "currency": "KRW",
       "name": "PLUS 고배당주",
-      "changeRate": -0.3
+      "changeRate": -0.6
     }
   }
 }
