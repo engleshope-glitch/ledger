@@ -761,7 +761,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 var CYCLE_START_DAY = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.18';
+var APP_VERSION = '2.19';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2495,10 +2495,11 @@ function totalAssetValue(data, cashBalance){
   var cash = Number(cashBalance) || 0;
   return includeStocksInAsset(data) ? cash + stocksSummary(data).evalValue : cash;
 }
-/* ---------- 시세 자동 반영 (quotes.json) ----------
-   깃허브 액션이 평일 장중·장마감마다 종목코드만 조회해 quotes.json 을 갱신한다.
-   앱은 그 파일에서 종목코드(ticker)가 같은 종목의 현재가만 바꾼다.
-   수량·평균 매수가·평입금액은 앱 안(내 저장소·클라우드)에만 있고 quotes.json 에는 없다. */
+/* ---------- 시세 자동 반영 (실시간 시세 함수 + quotes.json) ----------
+   앱을 열 때마다 보유 종목의 종목코드만 모아 Supabase Edge Function(get-quotes)에 물어본다.
+   함수가 없거나 응답이 없으면 깃허브 액션이 갱신한 quotes.json 을 대신 읽는다.
+   앱은 받은 시세에서 종목코드(ticker)가 같은 종목의 현재가만 바꾼다.
+   수량·평균 매수가·평입금액은 앱 안(내 저장소·클라우드)에만 있고, 바깥으로는 종목코드만 나간다. */
 var QUOTES_URL = './quotes.json';
 var QUOTES_CACHE_KEY = 'jinhyun.ledger.quotes.v1';
 function normalizeTicker(t){ return String(t == null ? '' : t).replace(/\s+/g, '').toUpperCase(); }
@@ -2558,6 +2559,28 @@ function applyQuotes(data, model){
 function tickerCount(data){
   var list = (data && Array.isArray(data.stocks)) ? data.stocks : [];
   return list.filter(function(s){ return !!normalizeTicker(s && s.ticker); }).length;
+}
+/* 실시간 시세 함수에 물을 종목코드만 모은다 — 중복 제거, 최대 50개 */
+var QUOTES_MAX_TICKERS = 50;
+function quoteTickerList(data){
+  var seen = {}, list = [];
+  ((data && Array.isArray(data.stocks)) ? data.stocks : []).forEach(function(s){
+    var key = normalizeTicker(s && s.ticker);
+    if (!key || seen[key]) return;
+    seen[key] = 1;
+    if (list.length < QUOTES_MAX_TICKERS) list.push(key);
+  });
+  return list;
+}
+/* 받은 시세 중 이 앱의 보유 종목과 맞는 개수 */
+function quoteMatchCountIn(data, model){
+  if (!model || !model.quotes) return 0;
+  var n = 0;
+  ((data && Array.isArray(data.stocks)) ? data.stocks : []).forEach(function(s){
+    var key = normalizeTicker(s && s.ticker);
+    if (key && model.quotes[key]) n++;
+  });
+  return n;
 }
 /* quotes.json 의 updatedAt 을 'MM/DD HH:MM'(한국 시간)으로 */
 function quoteStampText(iso){
@@ -3399,7 +3422,8 @@ function cardAlertBodyTemplate(token){
     openDate: false,
     storageOk: true,
     storageMode: 'local',
-    quotes: null                /* quotes.json 에서 받은 시세 (수량·금액은 없고 종목코드별 현재가만) */
+    quotes: null,               /* 시세 (수량·금액은 없고 종목코드별 현재가만) */
+    quotesLive: false           /* 마지막 시세를 실시간 시세 함수(get-quotes)에서 받았는지 */
   };
 
   function meta(){ return state.data.meta; }
@@ -4431,9 +4455,40 @@ function cardAlertBodyTemplate(token){
         '<button class="btn btn-sm" data-action="delete-stock" data-id="' + esc(s.id) + '">삭제</button>' +
       '</div></div>';
   }
-  /* ---------- 시세 자동 반영 (quotes.json) ----------
-     앱을 열 때와 🔄 버튼을 눌렀을 때 quotes.json 을 읽어 종목코드가 같은 종목의 현재가만 바꾼다. */
+  /* ---------- 시세 자동 반영 (실시간 시세 함수 + quotes.json) ----------
+     앱을 열 때와 🔄 버튼을 눌렀을 때 보유 종목의 종목코드를 모아
+     ① Supabase Edge Function(get-quotes)에 실시간 시세를 먼저 물어보고,
+     ② 함수가 아직 없거나(404) 응답이 없으면 quotes.json 으로 조용히 넘어가
+     종목코드가 같은 종목의 현재가만 바꾼다. 어느 쪽이든 개인 정보(수량·매입가)는 나가지 않는다. */
   var quotesLoading = false;
+  var QUOTES_FN_PATH = '/functions/v1/get-quotes';
+  /* 실시간 시세 함수에 보낼 인증 — 로그인 중이면 로그인 토큰, 아니면 publishable 키 */
+  function quoteAuthToken(){
+    try {
+      if (Sync && typeof Sync.currentSession === 'function'){
+        var s = Sync.currentSession();
+        if (s && s.access_token) return String(s.access_token);
+      }
+    } catch (e) {}
+    return SYNC_KEY;
+  }
+  /* POST {tickers:[...]} — 함수가 없으면 이 요청은 404 로 끝나고 아래 시세 파일로 넘어간다 */
+  function edgeQuotesRequest(tickers){
+    if (typeof fetch !== 'function' || !tickers.length) return null;
+    try {
+      return fetch(SYNC_URL + QUOTES_FN_PATH, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          'apikey': SYNC_KEY,
+          'Authorization': 'Bearer ' + quoteAuthToken(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ tickers: tickers })
+      });
+    } catch (e) { return null; }
+  }
+  /* 받은 시세 중 이 앱의 보유 종목과 맞는 개수 */
   function quoteMatchCount(model){
     model = model || state.quotes;
     if (!model) return 0;
@@ -4449,7 +4504,7 @@ function cardAlertBodyTemplate(token){
     var stamp = state.quotes ? quoteStampText(state.quotes.updatedAt) : '';
     var matched = quoteMatchCount();
     var badge = stamp
-      ? '<span class="qstamp">🕘 시세 기준: ' + esc(stamp) + (matched ? ' · ' + matched + '종목' : '') + '</span>'
+      ? '<span class="qstamp">' + (state.quotesLive ? '⚡ 실시간' : '🕘') + ' 시세 기준: ' + esc(stamp) + (matched ? ' · ' + matched + '종목' : '') + '</span>'
       : '<span class="qstamp is-stale">시세 아직 없음</span>';
     return '<div class="quote-bar">' + badge +
       '<button class="btn btn-sm" data-action="refresh-quotes">🔄 시세 업데이트</button></div>';
@@ -4460,13 +4515,14 @@ function cardAlertBodyTemplate(token){
     var model = normalizeQuotesModel(raw);
     if (!model) return -1;                       /* 파일을 못 읽음 */
     state.quotes = model;
+    state.quotesLive = opts.source === 'live';   /* 실시간 시세 함수에서 받았는지 */
     try { storeSet(QUOTES_CACHE_KEY, JSON.stringify(model)); } catch (e) {}
     var n = applyQuotes(state.data, model);
     if (opts.render !== false) renderAll();
     return n;
   }
-  function finishQuotes(raw, manual){
-    var n = ingestQuotes(raw);
+  function finishQuotes(raw, manual, source){
+    var n = ingestQuotes(raw, { source: source });
     if (!manual) return n;
     if (n > 0) toast('시세를 ' + n + '종목에 반영했어요');
     else if (n === 0) toast(tickerCount(state.data) ? '받은 시세에 맞는 종목코드가 없어요' : '종목코드가 있는 종목이 없어요');
@@ -4477,30 +4533,60 @@ function cardAlertBodyTemplate(token){
     if (typeof fetch !== 'function') return null;
     try { return fetch(url, { cache: 'no-store' }); } catch (e) { return null; }
   }
-  function fetchQuotes(opts){
-    opts = opts || {};
+  /* ② 시세 파일(quotes.json) 받기 — 실시간 시세 함수를 못 쓸 때의 폴백 */
+  function fetchQuotesFile(opts){
     var manual = !!opts.manual;
-    if (quotesLoading){ if (manual) toast('시세를 받는 중이에요'); return; }
     var url = QUOTES_URL + '?t=' + Date.now();
     var res = null;
     try { res = (opts.transport || quotesTransport)(url); } catch (e) { res = null; }
     if (res === null || res === undefined){
+      quotesLoading = false;
       if (manual) toast(typeof fetch === 'function' ? '시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요' : '이 브라우저에서는 시세를 불러올 수 없어요');
       return;
     }
     /* 검사·오프라인 용: 전송기가 이미 JSON/문자열을 돌려주면 바로 반영한다 */
-    if (!res || typeof res.then !== 'function'){ finishQuotes(res, manual); return; }
-    quotesLoading = true;
-    var clear = function(){ quotesLoading = false; };
+    if (!res || typeof res.then !== 'function'){ quotesLoading = false; finishQuotes(res, manual, 'file'); return; }
     res.then(function(r){
       if (r && r.ok === false) throw new Error('시세 응답 ' + r.status);
       return (r && typeof r.json === 'function') ? r.json() : r;
     }).then(function(raw){
-      clear();
-      finishQuotes(raw, manual);
+      quotesLoading = false;
+      finishQuotes(raw, manual, 'file');
     }, function(){
-      clear();
+      quotesLoading = false;
       if (manual) toast('시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요');
+    });
+  }
+  /* ① 실시간 시세 함수(get-quotes) → 실패하면 ② quotes.json */
+  function fetchQuotes(opts){
+    opts = opts || {};
+    var manual = !!opts.manual;
+    if (quotesLoading){ if (manual) toast('시세를 받는 중이에요'); return; }
+    quotesLoading = true;
+    var tickers = quoteTickerList(state.data);
+    var edge = null;
+    if (tickers.length && opts.edge !== false){
+      try { edge = (opts.edgeTransport || edgeQuotesRequest)(tickers); } catch (e) { edge = null; }
+    }
+    /* 검사용: 전송기가 이미 JSON/문자열을 돌려주면 그대로 반영 */
+    if (edge !== null && edge !== undefined && typeof edge.then !== 'function'){
+      quotesLoading = false;
+      finishQuotes(edge, manual, 'live');
+      return;
+    }
+    if (!edge || typeof edge.then !== 'function'){ fetchQuotesFile(opts); return; }
+    edge.then(function(r){
+      if (!r || r.ok === false) throw new Error('실시간 시세 응답 ' + (r && r.status));
+      return (typeof r.json === 'function') ? r.json() : r;
+    }).then(function(raw){
+      var model = normalizeQuotesModel(raw);
+      /* 함수가 돌려준 시세가 내 종목과 하나도 안 맞으면 시세 파일로 넘어간다 */
+      if (!model || quoteMatchCountIn(state.data, model) === 0) throw new Error('실시간 시세에 맞는 종목 없음');
+      quotesLoading = false;
+      finishQuotes(model, manual, 'live');
+    }).then(null, function(){
+      /* 함수가 아직 배포되지 않았거나(404) 잠시 오류·엉뚱한 응답 — 조용히 시세 파일로 넘어간다 */
+      fetchQuotesFile(opts);
     });
   }
   function stocksCardHtml(){
@@ -4524,7 +4610,7 @@ function cardAlertBodyTemplate(token){
         '주당 배당금을 모르면 배당 입력에서 「월 배당금(총액)」(또는 1회 수령 총액·연 배당금 총액)을 골라 받는 금액만 넣어도 됩니다. ' +
         '주식 평가금액은 위 총 자산에 기본으로 넣지 않고(「총 자산에 주식 포함」을 켜면 더해집니다) 이 섹션에서는 항상 따로 보여 줍니다. ' +
         '지출·결산·달력 합계와도 섞이지 않습니다.<br>' +
-        '종목코드를 넣어 둔 종목은 깃허브 액션이 평일 09:30 · 12:00 · 15:45와 미국장 마감(06:30)에 시세를 받아 현재가에 자동으로 반영합니다. ' +
+        '종목코드를 넣어 둔 종목은 앱을 열 때와 🔄 를 누를 때 실시간 시세를 먼저 받아 오고, 받지 못하면 깃허브 액션이 평일 09:30 · 12:00 · 15:45와 미국장 마감(06:30)에 시세를 받아 현재가에 자동으로 반영합니다. ' +
         '시세 파일에는 종목코드와 현재가만 있고 수량·매입가·금액은 들어가지 않습니다.</div></div>';
   }
   /* 배당 입력 방식을 바꿀 때 금액 칸의 이름·안내·예시도 함께 바꿔 준다.
