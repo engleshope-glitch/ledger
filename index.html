@@ -297,11 +297,20 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .seg button.on.transfer{color:var(--accent-2)}
 .card-seg{margin-bottom:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{padding:8px 13px;border-radius:999px;border:1px solid transparent;background:var(--card-2);font-size:12.5px;color:var(--sub);font-weight:700;white-space:nowrap;transition:.15s}
+.chip{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:8px 13px;border-radius:999px;border:1px solid transparent;background:var(--card-2);font-size:12.5px;color:var(--sub);font-weight:700;white-space:nowrap;transition:.15s}
 .chip.on{border-color:transparent;background:var(--accent-soft);color:var(--accent-2);font-weight:800}
 .fsel{height:36px;border-radius:999px;border:1px solid transparent;background:var(--card-2);padding:0 10px;font-size:12px;font-weight:700;color:var(--sub);max-width:150px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.chip.cfg{padding:8px 9px;font-size:12px;line-height:1;color:var(--muted)}
+/* 분류 변경 ▾ — 결산 집중 카드 · 내역 빠른 필터 · 결산 분류별이 함께 쓰는 선택 버튼 */
+.pickbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--accent-soft-2);background:var(--accent-soft);color:var(--accent-2);font-size:12.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;transition:transform .1s,background .15s}
+.pickbtn:active{transform:scale(.97)}
+.pickbtn .pb-ar{font-size:10px;line-height:1;opacity:.85;transform:translateY(1px)}
+.pickbtn-block{display:flex;width:100%;min-height:44px;font-size:13.5px}
+.pickbtn.on{background:var(--accent);border-color:transparent;color:#fff}
+.pickbtn.is-off{background:var(--card-2);border-color:transparent;color:var(--sub)}
+/* 카드 제목을 눌러도 같은 시트가 열린다 */
+.card-h h2 .h-tap{display:inline-flex;align-items:center;gap:6px;font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:6px 8px;margin:-6px -8px;border-radius:10px;text-align:left;cursor:pointer}
+.card-h h2 .h-tap:active{background:var(--card-2)}
 /* 집중 집계 · 빠른 필터 분류 고르기 */
 .card-tools{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto}
 .card-tools .sub{margin-left:0;padding-top:0}
@@ -321,6 +330,9 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .adv[open]>summary::after{content:'▴'}
 .adv .adv-body{padding-top:6px}
 .pick-row .pg-ck{color:var(--accent);font-weight:800}
+.pick-row .pr-v{font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.pick-row.on .pr-v{color:var(--accent-2)}
+.pick-row .pr-s{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:1px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 17px;border-radius:14px;font-size:15px;font-weight:700;letter-spacing:-.02em;border:0;background:var(--card-2);color:var(--text);white-space:nowrap;transition:transform .1s,background .15s}
 .btn svg{width:18px;height:18px;flex:none}
 .btn:active{transform:scale(.985)}
@@ -641,10 +653,6 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .pur-box .pb-s{display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-top:3px;line-height:1.4}
 .pur-bar{display:flex;height:9px;border-radius:999px;overflow:hidden;background:var(--card-2);margin:11px 0 6px}
 .pur-bar i{display:block;height:100%}
-.catpick-row{display:flex;gap:5px;overflow-x:auto;padding:2px 0 3px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.catpick-row::-webkit-scrollbar{display:none}
-.catpick-row button{flex:none;padding:8px 12px;border-radius:999px;background:var(--card-2);font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap;min-height:36px}
-.catpick-row button.on{background:var(--accent-soft);color:var(--accent-2);font-weight:800;box-shadow:inset 0 0 0 1px var(--accent-soft-2)}
 .cat-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--card-line);font-size:13px}
 .cat-line:first-child{border-top:0}
 .cat-line .cl-k{display:flex;align-items:center;gap:7px;font-weight:700;min-width:0}
@@ -905,7 +913,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
         <div class="filters" style="margin-bottom:8px">
           <button class="chip" data-action="filter-all" id="fChipAll">전체</button>
           <button class="chip" data-action="filter-quick" id="fChipDate">💕 데이트</button>
-          <button class="chip cfg" data-action="quick-pick" id="fChipQuickCfg" aria-label="빠른 필터 분류 바꾸기" title="빠른 필터 분류 바꾸기">⚙</button>
+          <button class="pickbtn" data-action="quick-pick" id="fChipQuickCfg" aria-haspopup="dialog" aria-label="빠른 필터 분류 바꾸기" title="빠른 필터 분류 바꾸기">분류 변경 <span class="pb-ar">▾</span></button>
           <button class="chip" data-action="filter-transfer" id="fChipTransfer">⇄ 이체만</button>
           <button class="chip" data-action="filter-all" id="fChipCat" hidden>분류</button>
           <select class="fsel" id="filterMethod" aria-label="결제수단 필터"></select>
@@ -944,7 +952,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.23';
+var APP_VERSION = '2.24';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -3701,6 +3709,7 @@ function cardAlertBodyTemplate(token){
     year: new Date().getFullYear(),
     modal: null,
     modalStack: [],           /* 하위 시트를 닫으면 돌아갈 모달들 */
+    scrollLockY: null,        /* 모달을 열기 직전의 페이지 스크롤 위치 — 닫을 때 되돌린다 */
     openWeek: null,
     openDate: false,
     storageOk: true,
@@ -4417,9 +4426,9 @@ function cardAlertBodyTemplate(token){
       }).join('') + '</div>';
     }
     return '<div class="card" id="focusCard">' +
-      '<div class="card-h"><h2>' + esc(head.title) + '</h2>' +
+      '<div class="card-h"><h2><button class="h-tap" type="button" data-action="focus-pick" title="집중 집계 분류 바꾸기" aria-label="집중 집계 분류 바꾸기">' + esc(head.title) + '</button></h2>' +
         '<span class="card-tools"><span class="sub">' + c.dateCount + '건</span>' +
-        '<button class="icon-btn xs" type="button" data-action="focus-pick" aria-label="집중 집계 분류 바꾸기" title="집중 집계 분류 바꾸기">⚙</button></span></div>' +
+        '<button class="pickbtn" type="button" data-action="focus-pick" aria-haspopup="dialog" aria-label="집중 집계 분류 바꾸기">분류 변경 <span class="pb-ar">▾</span></button></span></div>' +
       '<div class="mini-hero" style="border-radius:14px;padding:13px">' +
         '<div><div class="mh-k">' + esc(head.body) + '</div><div class="mh-v num">' + won(c.dateTotal) + '<small>원</small></div>' +
           '<div class="hint" style="margin-top:3px">변동지출의 ' + dateShare(c) + '% · ' + vs + '</div></div>' +
@@ -4504,10 +4513,10 @@ function cardAlertBodyTemplate(token){
     var share = c.totalExpense > 0 ? Math.round(d.total / c.totalExpense * 100) : 0;
     var when = isCurrentCycle() ? '이번 결산' : fmtDot(c.key) + ' 결산';
 
-    var picker = '<div class="catpick-row" role="group" aria-label="분류 고르기">' + cats.map(function(x){
-      return '<button type="button" data-action="sum-cat" data-cat="' + esc(x.key) + '" class="' + (x.key === cur ? 'on' : '') + '" aria-pressed="' + (x.key === cur ? 'true' : 'false') + '">' +
-        x.icon + ' ' + esc(x.key) + '</button>';
-    }).join('') + '</div>';
+    /* 분류 고르기 — 가로 스크롤 칩 줄을 없애고 "지금 보는 분류 ▾" 버튼 하나로 모았다.
+       누르면 모든 분류가 금액과 함께 한 화면에 펼쳐지는 시트가 열린다. */
+    var picker = '<button type="button" class="pickbtn" id="sumCatBtn" data-action="sum-cat-pick-open" aria-haspopup="dialog" aria-label="분류별로 볼 분류 고르기">' +
+      info.icon + ' ' + esc(cur) + ' <span class="pb-ar">▾</span></button>';
 
     var kindBits = [];
     if (d.count) kindBits.push('변동' + d.count);
@@ -4545,8 +4554,8 @@ function cardAlertBodyTemplate(token){
       }).join('');
     }
 
-    var main = '<div class="card"><div class="card-h"><h2>분류별 결산</h2><span class="sub">' + when + ' · ' + c.range.shortLabel + '</span></div>' +
-      picker + hero + entriesHtml + extra +
+    var main = '<div class="card"><div class="card-h"><h2>분류별 결산</h2>' + picker + '</div>' +
+      hero + entriesHtml + extra +
       '<div class="btn-row" style="margin-top:13px">' +
         '<button class="btn btn-sm btn-soft" data-action="filter-category" data-cat="' + esc(cur) + '">내역 탭에서 보기</button>' +
         '<button class="btn btn-sm" data-action="cat-manage">분류 관리</button></div></div>';
@@ -4621,6 +4630,25 @@ function cardAlertBodyTemplate(token){
       '<div class="pick-rows" style="margin-top:8px">' + rows + '</div>' +
       '<div class="sheet-divider"></div>' +
       '<button type="button" class="btn btn-soft btn-block" data-action="quick-pick-hide">🚫 빠른 필터 칩 숨기기</button>';
+  }
+
+  /* 결산 › 분류별에서 볼 분류 고르기 — 모든 분류를 이번 결산 금액과 함께 한 화면에 보여 준다. */
+  function sumCatPickSheet(){
+    var c = computeCycle(state.cycle, state.data, today());
+    var cats = c.byCategory || [];
+    var cur = cats.some(function(x){ return x.key === state.sumCat; }) ? state.sumCat : (cats[0] ? cats[0].key : '');
+    var rows = cats.map(function(x){
+      var on = x.key === cur;
+      var share = c.totalExpense > 0 ? Math.round(x.amount / c.totalExpense * 100) : 0;
+      return '<button type="button" class="pick-row' + (on ? ' on' : '') + '" data-action="sum-cat-pick" data-cat="' + esc(x.key) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span>' + x.icon + ' ' + esc(x.key) + '<span class="pr-s">총 지출의 ' + share + '%</span></span>' +
+        '<span class="pr-v">' + wonUnit(x.amount) + (on ? ' <span class="pg-ck">✓</span>' : '') + '</span></button>';
+    }).join('');
+    return '<div class="hint">보고 싶은 분류를 고르면 이 카드에서 그 분류의 합계와 내역만 모아 보여 줍니다.' +
+        (isCurrentCycle() ? '' : ' 지난 결산도 같은 방식으로 볼 수 있어요.') + '</div>' +
+      '<div class="pick-rows" style="margin-top:8px">' + rows + '</div>' +
+      '<div class="sheet-divider"></div>' +
+      '<button type="button" class="btn btn-soft btn-block" data-action="cat-manage">＋ 분류 추가 · 이름 바꾸기</button>';
   }
 
   function purchaseSegHtml(sel, attr){
@@ -4746,7 +4774,7 @@ function cardAlertBodyTemplate(token){
     return '<div class="card" id="focusOffCard">' +
       '<div class="card-h" style="margin-bottom:6px"><h2>🎯 집중 집계</h2><span class="sub">꺼짐</span></div>' +
       '<div class="hint">자주 보는 분류를 고르면 이 자리에 이번 결산 지출을 모아 보여 줍니다.</div>' +
-      '<button class="btn btn-soft btn-sm btn-block" type="button" style="margin-top:10px" data-action="focus-pick">⚙ 집중 집계 켜기</button>' +
+      '<button class="pickbtn pickbtn-block" type="button" style="margin-top:12px" data-action="focus-pick" aria-haspopup="dialog">집중 집계 켜기 <span class="pb-ar">▾</span></button>' +
       '</div>';
   }
 
@@ -5988,6 +6016,12 @@ function cardAlertBodyTemplate(token){
     chipAll.classList.toggle('on', state.entryFilter.mode === 'all');
     /* 빠른 필터 칩은 설정에서 고른 분류 하나를 따른다 (숨김이면 칩을 감춘다) */
     var quickKey = meta().entryQuickCategory;
+    var chipQuickCfg = document.getElementById('fChipQuickCfg');
+    if (chipQuickCfg){
+      chipQuickCfg.innerHTML = (quickKey ? '분류 변경' : '빠른 필터 켜기') + ' <span class="pb-ar">▾</span>';
+      chipQuickCfg.setAttribute('aria-label', quickKey ? '빠른 필터 분류 바꾸기' : '빠른 필터 켜기');
+      chipQuickCfg.classList.toggle('is-off', !quickKey);
+    }
     if (chipDate){
       chipDate.hidden = !quickKey;
       if (quickKey){
@@ -6177,7 +6211,63 @@ function cardAlertBodyTemplate(token){
       calResetToToday();
       renderCalendar();
     }
+    /* 같은 탭을 다시 고른 경우(필터·분류만 바꿀 때)에는 보던 자리를 그대로 둔다 */
+    if (prevTab === tab) return;
     try { window.scrollTo({ top:0, behavior:'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+  }
+
+  /* ---- 보고 있던 스크롤 자리 지키기 ----
+     필터·분류만 바꾸면 화면을 새로 그리는데, 그때 페이지가 맨 위로 튀지 않게
+     그리기 전 scrollY 를 기억했다가 그린 직후(동기 + 다음 프레임) 그대로 돌려 놓는다. */
+  function pageScrollY(){
+    return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  }
+  /* 마지막으로 사용자가 보던 페이지 스크롤 위치.
+     모달(바텀시트)이 떠 있는 동안에는 body overflow:hidden 때문에 scrollY 가 0 으로 눌리므로 그 값을 쓰지 않는다. */
+  var lastPageScrollY = 0;
+  if (window && window.addEventListener){
+    window.addEventListener('scroll', function(){
+      if (state.modal) return;
+      lastPageScrollY = pageScrollY();
+    }, { passive:true });
+  }
+  /* 지금 되돌려 놓아야 할 스크롤 위치 — 모달이 떠 있으면 닫기 전에 보던 자리 */
+  function scrollTargetNow(){
+    var y = pageScrollY();
+    if (state.modal) return Math.max(y, lastPageScrollY, (state.scrollLockY || 0));
+    return Math.max(y, 0);
+  }
+  function restoreScroll(y){
+    try { window.scrollTo(0, y); } catch (e) {}
+    if (typeof requestAnimationFrame === 'function'){
+      requestAnimationFrame(function(){
+        try {
+          var max = Math.max(0, (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0));
+          window.scrollTo(0, Math.min(y, max));
+        } catch (e) {}
+      });
+    }
+  }
+  /* fn() 으로 화면을 다시 그리면서 스크롤 자리는 유지한다 */
+  function keepScroll(fn){
+    var y = scrollTargetNow();
+    try { return fn(); } finally { restoreScroll(y); }
+  }
+  /* 지금 탭 그대로 다시 그리는 경우에만 스크롤을 지킨다 (탭 이동·위젯 진입은 예외) */
+  function renderEntriesKeepScroll(){
+    if (state.tab === 'entries') keepScroll(function(){ renderEntries(); });
+    else renderEntries();
+  }
+  /* 내역 필터·분류를 바꿀 때 — 같은 내역 탭이면 보던 자리를 지키고, 다른 탭에서 넘어오면 맨 위부터 */
+  function afterEntryFilterChange(){
+    var same = state.tab === 'entries';
+    setTab('entries');
+    if (same) keepScroll(function(){ renderEntries(); });
+    else renderEntries();
+  }
+  function renderSummaryKeepScroll(){
+    if (state.tab === 'summary') keepScroll(function(){ renderSummary(); });
+    else renderSummary();
   }
 
   function renderAll(){
@@ -6565,7 +6655,7 @@ function cardAlertBodyTemplate(token){
   }
 
   /* APK(네이티브 앱)에서만 보이는 설정 카드 — 카드 알림 안내와 앱 설정 진입을 한 장으로 합쳤다.
-     알림 권한·자동 입력 켜기/끄기·최근 인식 기록·위젯 스타일·PC용 링크는 앱 설정 화면에 있고,
+     알림 권한·자동 입력 켜기/끄기·최근 인식 기록은 앱 설정 화면에 있고, 위젯 스타일은 옆 카드에서 바로 연다.
      SQL 복사·파서 테스트 같은 개발용 도구는 접어 둔다. */
   function nativeCardHtml(){
     if (!isNativeApp()) return '';
@@ -6573,8 +6663,8 @@ function cardAlertBodyTemplate(token){
       '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">앱 내장</span></div></div>' +
       '<div class="hint">이 앱이 카드사 앱 알림을 <b>직접 읽어</b> 결제만 골라 클라우드로 보냅니다. 가계부를 열 때 지출 내역으로 자동으로 적힙니다. <b>MacroDroid는 필요 없어요.</b> 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
       (syncLogged() ? '' : '<div class="hint" style="margin-top:6px">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다.</div>') +
-      '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-settings">⚙ 앱 설정 열기</button>' +
-      '<div class="hint" style="margin-top:6px">앱 설정에서 <b>알림 접근 권한</b>·<b>자동 입력 켜기/끄기</b>·<b>최근 인식 기록</b>·<b>＋ 빠른 기록 위젯 스타일</b>·<b>PC용 링크</b>를 모두 정할 수 있어요.</div>' +
+      '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-settings">⚙ 알림 권한 · 자동 입력 설정</button>' +
+      '<div class="hint" style="margin-top:6px">앱 설정에서 <b>알림 접근 권한</b>·<b>자동 입력 켜기/끄기</b>·<b>최근 인식 기록</b>을 정할 수 있어요.</div>' +
       '<div class="btn-row" style="margin-top:8px">' +
         '<button type="button" class="btn btn-sm" data-action="pc-link-copy">💻 PC용 링크 복사</button>' +
         '<button type="button" class="btn btn-soft btn-sm" data-action="pc-link-share">📤 공유</button>' +
@@ -6592,13 +6682,24 @@ function cardAlertBodyTemplate(token){
       '</div>';
   }
 
+  /* APK 전용 — ＋ 빠른 기록 위젯 스타일 카드. 앱 설정(SettingsActivity)의 위젯 스타일 섹션으로 바로 간다.
+     브라우저에는 브리지가 없으니 카드도 뜨지 않는다. */
+  function widgetStyleCardHtml(){
+    if (!isNativeApp()) return '';
+    return '<div class="sync-card" style="word-break:keep-all" id="widgetStyleCard">' +
+      '<div class="sc-h"><div class="sc-t">🎨 위젯 스타일<span class="sc-s">＋ 빠른 기록</span></div></div>' +
+      '<div class="hint">홈 화면 <b>＋ 빠른 기록</b> 위젯의 배경 투명도·테마·글자/아이콘 색·글자 크기를 정합니다.</div>' +
+      '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-widget-settings">🎨 위젯 스타일 설정 열기</button>' +
+      '</div>';
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
     return '<div class="stack-sm">' +
       '<div class="card" style="padding:12px">' +
         '<div class="sc-h"><div class="sc-t">🎯 결산 설정</div></div>' +
-        '<div class="hint" style="margin-top:-4px;margin-bottom:10px">집중 집계 분류와 빠른 필터 칩은 <b>결산 탭 카드 ⚙</b>·<b>내역 탭 ⚙</b>에서 바로 바꿉니다.</div>' +
+        '<div class="hint" style="margin-top:-4px;margin-bottom:10px">집중 집계와 빠른 필터 칩은 <b>결산 탭</b>·<b>내역 탭</b>의 <b>분류 변경 ▾</b> 버튼에서 바로 바꿉니다.</div>' +
         '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
           '<div class="field"><label for="setCycleDay">결산 기준일</label>' +
             '<select class="input" id="setCycleDay">' + cycleDayOptions() + '</select>' +
@@ -6608,11 +6709,14 @@ function cardAlertBodyTemplate(token){
             '<div class="hint">' + startCycleHintText() + '</div></div>' +
           '<button type="submit" class="btn btn-soft btn-block">설정 저장</button>' +
         '</form></div>' +
-      '<div class="sheet-actions">' +
-        '<button class="sheet-item" data-action="open-items"><span class="si-ico">🏷️</span><span>항목 설정<span class="si-sub">분류 · 카드(신용·체크)/결제수단 · 계좌 추가·이름 변경·삭제</span></span></button>' +
+      '<div class="sync-card" id="itemsCard" style="word-break:keep-all">' +
+        '<div class="sc-h"><div class="sc-t">🏷️ 항목 설정<span class="sc-s">분류 · 카드 · 계좌</span></div></div>' +
+        '<div class="hint">지출·수입 분류와 카드(신용·체크)·결제수단, 계좌를 추가하거나 이름·아이콘·순서를 바꿉니다.</div>' +
+        '<button class="btn btn-soft btn-block" type="button" style="margin-top:11px" data-action="open-items">🏷️ 항목 설정 열기</button>' +
       '</div>' +
       syncCardHtml() +
       (nativeCardHtml() || cardAlertCardHtml()) +
+      widgetStyleCardHtml() +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
@@ -6766,6 +6870,10 @@ function cardAlertBodyTemplate(token){
     if (!state.modal) {
       root.innerHTML = '';
       document.body.classList.remove('no-scroll');
+      /* 모달을 닫으면 열기 전에 보던 스크롤 자리로 돌아간다 (no-scroll 로 0 이 된 값을 되돌림) */
+      var backY = state.scrollLockY;
+      state.scrollLockY = null;
+      if (backY != null) restoreScroll(backY);
       return;
     }
     var m = state.modal, html = '';
@@ -6806,6 +6914,8 @@ function cardAlertBodyTemplate(token){
       html = modalShell('집중 집계 분류', focusPickSheet());
     } else if (m.type === 'quickPick') {
       html = modalShell('내역 빠른 필터', quickPickSheet());
+    } else if (m.type === 'sumCatPick') {
+      html = modalShell('분류별 보기', sumCatPickSheet());
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
@@ -6819,6 +6929,7 @@ function cardAlertBodyTemplate(token){
      하위 시트(항목 설정 · 카드 설정 …)를 ✕·뒤로가기로 닫으면 그 아래 모달로 한 단계씩 돌아온다. */
   function openModal(type, id, extra){
     var prev = state.modal;
+    if (!prev) state.scrollLockY = scrollTargetNow();
     state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null };
     if (extra) Object.keys(extra).forEach(function(k){ state.modal[k] = extra[k]; });
     if (prev) state.modalStack.push(prev);
@@ -6865,6 +6976,44 @@ function cardAlertBodyTemplate(token){
   };
   /* 열린 모달이 있는지 — 네이티브가 뒤로가기에서 참고할 수 있게 */
   window.__ledgerModalOpen = function(){ return !!(state && state.modal); };
+
+  /* 홈 화면 '빠른 기록(+)' 위젯 → 지금 떠 있는 모달·바텀시트·펼친 드롭다운을 모두 닫고
+     내역 › 목록의 빠른 기록 입력칸으로 돌아간다. (앱이 백그라운드에 있다가 위젯으로 다시 들어오는 경우 포함) */
+  window.__openQuickEntry = function(){
+    try {
+      /* 1) 모달·바텀시트 전부 닫기 (모달 스택까지 비운다) */
+      if (state.modal) closeModal();
+      state.modalStack = [];
+      var mr = document.getElementById('modalRoot');
+      if (mr && mr.innerHTML) mr.innerHTML = '';
+      document.body.classList.remove('no-scroll');
+      /* 2) 열린 드롭다운·포컛스·접기 풀기 */
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
+      $$('details[open]').forEach(function(d){ d.removeAttribute('open'); });
+      $$('select').forEach(function(s){ try { s.blur(); } catch (e1) {} });
+      /* 3) 내역 탭 › 목록 보기 로 전환 */
+      state.tab = 'entries';
+      if (state.entryView !== 'list') setEntryView('list');
+      setTab('entries');
+      try { window.scrollTo(0, 0); } catch (e2) {}
+      /* 4) 빠른 기록 입력칸으로 스크롤·포커스 (부드러운 스크롤에 밀리지 않게 한 번 더) */
+      var form = document.getElementById('entryForm');
+      var amount = document.getElementById('entryAmount');
+      function focusAmount(){
+        var el = document.getElementById('entryAmount');
+        if (!el) return false;
+        if (el.scrollIntoView) el.scrollIntoView({ block:'center' });
+        else if (form && form.scrollIntoView) form.scrollIntoView({ block:'center' });
+        if (typeof el.select === 'function') { try { el.select(); } catch (e3) {} }
+        try { el.focus({ preventScroll:true }); } catch (e4) { try { el.focus(); } catch (e5) {} }
+        return true;
+      }
+      focusAmount();
+      setTimeout(focusAmount, 80);
+      setTimeout(focusAmount, 260);
+      return !!(form && amount);
+    } catch (e) { return false; }
+  };
 
   function updateInstHelper(){
     if (!state.modal || state.modal.type !== 'inst') return;
@@ -7395,13 +7544,12 @@ function cardAlertBodyTemplate(token){
       }
       case 'toggle-date': state.openDate = !state.openDate; renderSummary(); break;
 
-      case 'filter-all': state.entryFilter = { mode:'all', method:'' }; renderEntries(); break;
+      case 'filter-all': state.entryFilter = { mode:'all', method:'' }; afterEntryFilterChange(); break;
       case 'filter-quick': {
         var quickNow = meta().entryQuickCategory;
         if (!quickNow) break;
         state.entryFilter = { mode:'quick', method:'' };
-        setTab('entries');
-        renderEntries();
+        afterEntryFilterChange();
         toast(quickNow + ' 내역만 보는 중');
         break;
       }
@@ -7420,7 +7568,7 @@ function cardAlertBodyTemplate(token){
         state.data.meta.entryQuickCategory = el.getAttribute('data-cat') || null;
         persist();
         closeModal();
-        renderEntries();
+        renderEntriesKeepScroll();
         toast(state.data.meta.entryQuickCategory
           ? '빠른 필터 칩을 ' + state.data.meta.entryQuickCategory + '로 바꿨어요'
           : '빠른 필터 칩을 숨겼어요');
@@ -7431,8 +7579,8 @@ function cardAlertBodyTemplate(token){
         if (state.entryFilter.mode === 'quick') state.entryFilter = { mode:'all', method:'' };
         persist();
         closeModal();
-        renderEntries();
-        toast('빠른 필터 칩을 숨겼어요 · ⚙로 다시 켤 수 있어요');
+        renderEntriesKeepScroll();
+        toast('빠른 필터 칩을 숨겼어요 · 빠른 필터 켜기로 다시 켤 수 있어요');
         break;
       }
       case 'focus-pick': openModal('focusPick'); break;
@@ -7444,8 +7592,7 @@ function cardAlertBodyTemplate(token){
         state.data.meta.focusCategories = pickedFocus;
         state.data.meta.dateCategory = pickedFocus.length === 1 ? pickedFocus[0] : null;
         persist();
-        closeModal();
-        renderAll();
+        keepScroll(function(){ closeModal(); renderAll(); });
         toast(!pickedFocus.length ? '집중 집계 카드를 숨겼어요'
           : pickedFocus.length === 1 ? pickedFocus[0] + ' 비용 카드로 바꿨어요'
           : pickedFocus.length + '개 분류를 맞춤 집중으로 모아요');
@@ -7455,21 +7602,18 @@ function cardAlertBodyTemplate(token){
         state.data.meta.focusCategories = [];
         state.data.meta.dateCategory = null;
         persist();
-        closeModal();
-        renderAll();
-        toast('집중 집계 카드를 숨겼어요 · ⚙로 다시 켤 수 있어요');
+        keepScroll(function(){ closeModal(); renderAll(); });
+        toast('집중 집계 카드를 숨겼어요 · 결산 탭의 집중 집계 켜기 버튼으로 다시 켤 수 있어요');
         break;
       }
       case 'filter-transfer':
         state.entryFilter = { mode:'transfer', method:'' };
-        setTab('entries');
-        renderEntries();
+        afterEntryFilterChange();
         toast('이체 내역만 보는 중');
         break;
       case 'filter-method':
         state.entryFilter = { mode:'method', method:el.getAttribute('data-method') };
-        setTab('entries');
-        renderEntries();
+        afterEntryFilterChange();
         toast(el.getAttribute('data-method') + ' 내역만 보는 중');
         break;
       case 'filter-category': {
@@ -7492,9 +7636,24 @@ function cardAlertBodyTemplate(token){
       }
       case 'sum-cat':
         state.sumCat = el.getAttribute('data-cat') || '';
-        state.sumView = 'category';
-        renderSummary();
+        if (state.sumView === 'category'){
+          /* 이미 분류별 화면에서 분류만 바꿨다면 보던 자리를 그대로 */
+          state.sumView = 'category';
+          renderSummaryKeepScroll();
+        } else {
+          state.sumView = 'category';
+          renderSummary();
+        }
         break;
+      case 'sum-cat-pick-open': openModal('sumCatPick'); break;
+      case 'sum-cat-pick': {
+        var sumKey = el.getAttribute('data-cat') || '';
+        state.sumCat = sumKey;
+        state.sumView = 'category';
+        keepScroll(function(){ closeModal(); renderSummary(); });
+        toast(sumKey + ' 분류만 모아 보는 중');
+        break;
+      }
       case 'purchase-toggle': {
         var ptk = purchaseKey(el.getAttribute('data-purchase'));
         state.openPurchase = state.openPurchase === ptk ? null : ptk;
@@ -7515,6 +7674,12 @@ function cardAlertBodyTemplate(token){
 
       case 'open-settings': openModal('settings'); renderSyncUI(); loadCardAlertToken(); break;
       case 'native-settings': try { LedgerAndroid.openAppSettings(); } catch (e) {} break;
+      case 'native-widget-settings':
+        try {
+          if (LedgerAndroid.openWidgetStyleSettings) LedgerAndroid.openWidgetStyleSettings();
+          else LedgerAndroid.openAppSettings();
+        } catch (e) {}
+        break;
       case 'pc-link-copy': try { LedgerAndroid.copyPcLink(); } catch (e) {} break;
       case 'pc-link-share': try { LedgerAndroid.sharePcLink(); } catch (e) {} break;
       case 'open-sync': openModal('settings'); renderSyncUI(); break;
@@ -7909,13 +8074,13 @@ function cardAlertBodyTemplate(token){
       if (ev.target.id === 'filterPurchase') {
         var pv = purchaseKey(ev.target.value);
         state.entryFilter = pv ? { mode:'purchase', method:'', purchase:pv } : { mode:'all', method:'' };
-        renderEntries();
+        renderEntriesKeepScroll();
         return;
       }
       if (ev.target.id === 'filterMethod') {
         var v = ev.target.value;
         state.entryFilter = v ? { mode:'method', method:v } : { mode:'all', method:'' };
-        renderEntries();
+        renderEntriesKeepScroll();
       }
     });
 
@@ -8020,6 +8185,7 @@ function cardAlertBodyTemplate(token){
     },
     /* 홈 화면 '빠른 기록(+)' 위젯 → 금액 입력칸에 바로 입력할 수 있는 상태로 */
     focusQuickEntry: function(){
+      if (typeof window.__openQuickEntry === 'function') return window.__openQuickEntry();
       try {
         var tab = document.querySelector('#tabbar [data-tab="entries"]');
         if (tab) tab.click();
