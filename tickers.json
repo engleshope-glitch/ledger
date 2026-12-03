@@ -2,5 +2,7 @@
   { "ticker": "005930", "market": "KR", "name": "삼성전자" },
   { "ticker": "458730", "market": "KR", "name": "TIGER 미국배당다우존스" },
   { "ticker": "SCHD", "market": "US", "name": "Schwab US Dividend Equity ETF" },
-  { "ticker": "161510", "market": "KR", "name": "PLUS 고배당주" }
+  { "ticker": "161510", "market": "KR", "name": "PLUS 고배당주" },
+  { "ticker": "458760", "market": "KR", "name": "TIGER 미국배당다우존스타겟커버드콜2호" },
+  { "ticker": "483280", "market": "KR", "name": "KODEX 미국AI테크TOP10타겟커버드콜" }
 ]
