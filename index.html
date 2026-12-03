@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="description" content="15일 기준 결산 · 주별 · 카드별 · 계좌별 · 고정지출 · 구독 · 할부를 한 곳에서 보는 개인 가계부">
-<title>가계부 · 15일 결산</title>
+<meta name="description" content="결산 · 주별 · 카드별 · 계좌별 · 고정지출 · 구독 · 할부를 한 곳에서 보는 개인 가계부">
+<title>가계부</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -771,7 +771,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
       <div class="logo">₩</div>
       <div>
         <div class="brand-t">가계부</div>
-        <div class="brand-s" id="brandSub">15일 기준 결산 · 주별 · 카드별 · 계좌별</div>
+        <div class="brand-s" id="brandSub">결산 · 주별 · 카드별 · 계좌별</div>
       </div>
     </div>
     <div class="top-actions">
@@ -952,7 +952,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.24';
+var APP_VERSION = '2.25';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1461,8 +1461,58 @@ function defaultMeta(){
     /* 총 자산에 주식 평가금액을 더할지 — 김진현님은 주식계좌를 자산으로 안 잡아서 기본은 제외 */
     includeStocksInAsset: false,
     /* 가계부 시작 주기('YYYY-MM'). 비우면 첫 기록이 속한 결산 주기로 자동 추론한다 */
-    startCycle: ''
+    startCycle: '',
+    /* 시작 화면 — 앱을 새로 열 때 처음 보일 탭. 'entries'(내역)가 기본이고 설정 › 시작 화면에서 바꾼다 */
+    startTab: 'entries'
   };
+}
+/* ---------- 시작 화면 (설정 › 시작 화면) ----------
+   앱을 새로 열 때 처음 보일 탭. 기본값은 예전과 똑같은 '내역'이다.
+   · 위젯(＋ 빠른 기록) 진입과 명시적 딥링크(?quick=1 / #quick-entry)는 이 설정보다 우선한다.
+   · 저장 위치는 data.meta.startTab 하나뿐이라 localStorage·JSON 백업·Supabase 동기화가 그대로 따라온다. */
+var START_TABS = [
+  { key:'summary', label:'결산',   icon:'📊' },
+  { key:'entries', label:'내역',   icon:'🧾' },
+  { key:'fixed',   label:'고정',   icon:'📌' },
+  { key:'subs',    label:'구독',   icon:'🔁' },
+  { key:'inst',    label:'할부',   icon:'💳' }
+];
+var START_TAB_DEFAULT = 'entries';
+function startTabIds(){
+  return START_TABS.map(function(t){ return t.key; });
+}
+/* 아무 값이나 들어와도 아는 탭이면 그대로, 모르면 기본(내역)으로 */
+function cleanStartTab(v){
+  var key = String(v == null ? '' : v).replace(/[^a-z]/g, '');
+  return startTabIds().indexOf(key) >= 0 ? key : '';
+}
+function startTabOf(m){
+  var key = cleanStartTab(m && m.startTab);
+  return key || START_TAB_DEFAULT;
+}
+function startTabLabel(key){
+  key = cleanStartTab(key) || START_TAB_DEFAULT;
+  for (var i = 0; i < START_TABS.length; i++) if (START_TABS[i].key === key) return START_TABS[i].label;
+  return '내역';
+}
+/* 첫 진입 탭 결정 — ① 위젯·딥링크 ② URL 해시(#tab=…) ③ 설정 값 ④ 내역(기본)
+   이 함수는 본체 스크립트보다 위(공용 영역)에 있어 state 를 직접 읽지 않는다 — meta 를 인자로 받는다.
+   돌려주는 값: { tab: 탭 키, quick: 빠른 기록으로 바로 갈지 } */
+function launchRoute(m){
+  var hash = '';
+  var search = '';
+  try { hash = String(location.hash || '').replace(/^#/, ''); } catch (e0) { hash = ''; }
+  try { search = String(location.search || ''); } catch (e1) { search = ''; }
+  /* ① 위젯 진입 — 앱이 ?quick=1 로 열거나 #quick-entry 로 열면 설정을 무시하고 내역 › 빠른 기록 */
+  if (/(?:^|[?&])quick=(?:1|true)(?:&|$)/.test(search) || hash === 'quick-entry' || hash === 'quick'){
+    return { tab:'entries', quick:true };
+  }
+  /* ② 명시적 탭 딥링크 — #tab=summary 또는 #summary */
+  var hashTab = /(?:^|[&])tab=([a-z]+)/.exec(hash);
+  var fromHash = cleanStartTab(hashTab ? hashTab[1] : hash);
+  if (fromHash) return { tab:fromHash, quick:false };
+  /* ③ 설정 › 시작 화면 ④ 기본(내역) */
+  return { tab:startTabOf(m), quick:false };
 }
 /* 집중 집계 분류 목록 — 새 설정(focusCategories)이 있으면 그것을, 없으면 옛 dateCategory 를 읽는다. */
 function focusCategoriesOf(m){
@@ -2565,6 +2615,8 @@ function normalizeData(raw){
     d.meta.includeStocksInAsset = m.includeStocksInAsset === true;
     /* 가계부 시작 주기 — 비었거나 형식이 틀리면 자동(첫 기록 기준)으로 둔다 */
     d.meta.startCycle = (typeof m.startCycle === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m.startCycle)) ? m.startCycle : '';
+    /* 시작 화면 — 모르는 값·예전 백업(값 없음)은 내역으로 둔다 */
+    d.meta.startTab = startTabOf(m);
     if (m.cardBilling && typeof m.cardBilling === 'object'){
       d.meta.cardBilling = {};
       Object.keys(m.cardBilling).forEach(function(k){
@@ -4099,52 +4151,9 @@ function cardAlertBodyTemplate(token){
     return !!(typeof window !== 'undefined' && window.LedgerAndroid && LedgerAndroid.openAppSettings);
   }
 
-  /* 웹(브라우저)용 카드 알림 안내 — APK 안에서는 nativeCardHtml() 한 장으로 합쳐 보여 준다 */
-  function cardAlertCardHtml(){
-    if (isNativeApp()) return '';
-    var head = '<div class="sc-h"><div class="sc-t">⚡ 카드 알림 자동 입력<span class="sc-s">MacroDroid</span></div></div>';
-    if (!syncLogged()){
-      return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' + head +
-        '<div class="hint">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다. 로그인한 계정에만 알림이 쌓이고, 이 앱이 열릴 때 지출 내역으로 자동 입력합니다.</div>' +
-        '<div class="hint" style="margin-top:6px">카드사 앱 알림을 MacroDroid가 받아 클라우드로 보내는 방식이라 <b>휴대폰(안드로이드)</b>에서만 동작합니다.</div>' +
-        '</div>';
-    }
-    var token = cardAlertTokenValue();
-    return '<div class="sync-card" style="word-break:keep-all" id="cardAlertCard">' + head +
-      '<div class="hint">카드사 앱 알림을 <b>MacroDroid</b>가 클라우드로 보내면, 이 앱을 열 때(또는 동기화할 때) <b>지출 내역에 자동으로</b> 적습니다. 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
-      '<div class="field" style="margin-top:10px"><label>개인 토큰</label>' +
-        (token
-          ? '<div class="input" style="height:auto;padding:10px 12px;word-break:break-all;font-size:12px;font-weight:700">' + esc(token) + '</div>'
-          : '<div class="hint">아직 없어요. 아래 <b>토큰 발급</b>을 눌러 주세요. (Supabase SQL을 먼저 실행해야 합니다)</div>') +
-      '</div>' +
-      '<div class="btn-row" style="margin-top:10px">' +
-        '<button class="btn btn-soft btn-sm" data-action="card-token-issue">' + (token ? '🔑 토큰 재발급' : '🔑 토큰 발급') + '</button>' +
-        (token ? '<button class="btn btn-sm" data-action="card-token-copy">📋 토큰 복사</button>' : '') +
-      '</div>' +
-      '<div class="sheet-divider"></div>' +
-      '<div class="sc-t" style="font-size:12.5px;margin-bottom:6px">① Supabase 에 표 만들기 (처음 한 번)</div>' +
-      '<button class="btn btn-soft btn-sm btn-block" data-action="card-sql-copy">📋 SQL 복사</button>' +
-      '<div class="hint" style="margin-top:6px">Supabase 대시보드 › SQL Editor 에 붙여넣고 <b>Run</b>. 여러 번 실행해도 안전합니다.</div>' +
-      '<div class="sc-t" style="font-size:12.5px;margin:12px 0 6px">② MacroDroid 매크로 만들기</div>' +
-      '<div class="hint">트리거 <b>알림 수신</b>(카드사 앱 선택) → 동작 <b>HTTP 요청</b> → 방식 <b>POST</b>. 아래 Webhook URL·헤더·본문을 복사해 넣습니다. 본문의 {not_app_name}·{not_title}·{notification}은 MacroDroid <b>매직 텍스트</b>(알림 앱 이름·제목·내용)입니다.</div>' +
-      '<div class="btn-row" style="margin-top:8px">' +
-        '<button class="btn btn-sm" data-action="card-url-copy">📋 Webhook URL</button>' +
-        '<button class="btn btn-sm" data-action="card-headers-copy">📋 헤더</button>' +
-        '<button class="btn btn-sm" data-action="card-body-copy">📋 본문(JSON)</button>' +
-      '</div>' +
-      '<div class="hint" style="margin-top:6px;word-break:break-all">POST ' + esc(cardAlertWebhookUrl()) + '</div>' +
-      '<div class="sc-t" style="font-size:12.5px;margin:12px 0 6px">③ 카드로 결제해 확인</div>' +
-      '<div class="hint">결제한 뒤 이 앱을 열면 <b>⚡ 카드 알림 N건 자동 입력했어요</b> 토스트가 뜹니다. 바로 확인하려면 아래 버튼을 누르세요.</div>' +
-      '<button class="btn btn-sm btn-block" style="margin-top:8px" data-action="card-inbox-check">⚡ 지금 확인</button>' +
-      '<div class="sheet-divider"></div>' +
-      '<div class="sc-t" style="font-size:12.5px;margin-bottom:6px">파서 테스트</div>' +
-      '<textarea class="input" id="cardTestText" rows="3" placeholder="예) [현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인"></textarea>' +
-      '<button class="btn btn-soft btn-sm btn-block" style="margin-top:8px" data-action="card-parse-test">🔍 파싱해 보기</button>' +
-      '<div id="cardTestResult" style="margin-top:8px"></div>' +
-      '<div class="hint" style="margin-top:10px">지원 앱: ' + esc(CARD_ALERT_APPS.join(' · ')) + '. 취소·거절·입금·광고 알림은 넣지 않습니다.</div>' +
-      '</div>';
-  }
-
+  /* v2.25 — 웹(브라우저)에서는 ⚡ 카드 알림 자동 입력 설정 카드를 아예 보여주지 않는다.
+     카드 알림은 앱(APK)이 카드사 알림을 직접 읽는 방식이라 웹에서는 동작하지 않고, MacroDroid 도 더 쓰지 않는다.
+     앱 안에서만 nativeCardHtml() 한 장이 뜬다. (클라우드 ledger_inbox 를 읽어 동기화하는 pollCardInbox 는 그대로 둔다) */
   function pollCardInbox(opts){
     opts = opts || {};
     if (!Sync || !Sync.isLoggedIn()){
@@ -6693,6 +6702,32 @@ function cardAlertBodyTemplate(token){
       '</div>';
   }
 
+  /* 설정 › 🏠 시작 화면 — 앱을 새로 열 때 처음 보일 탭을 고른다.
+     v2.24 에서 다듬은 카드/셀렉트 모양(결산 설정 카드와 같은 .card·.field·.input)을 그대로 따른다.
+     고르는 즉시 data.meta.startTab 에 저장하므로 따로 저장 버튼을 두지 않는다. */
+  function startTabOptions(){
+    var cur = startTabOf(meta());
+    return START_TABS.map(function(t){
+      return '<option value="' + t.key + '"' + (t.key === cur ? ' selected' : '') + '>' + t.icon + ' ' + t.label + ' 탭</option>';
+    }).join('');
+  }
+  function startTabHintText(){
+    var cur = startTabOf(meta());
+    return '지금은 <b>' + startTabLabel(cur) + ' 탭</b>으로 시작합니다.' +
+      (isNativeApp()
+        ? ' 홈 화면 <b>＋ 빠른 기록</b> 위젯으로 들어올 때는 이 설정과 상관없이 <b>내역 탭의 빠른 기록</b>으로 바로 갑니다.'
+        : ' 다른 탭을 보다가 창을 닫고 다시 열어도 이 탭으로 열립니다.');
+  }
+  function startTabCardHtml(){
+    return '<div class="sync-card" style="word-break:keep-all" id="startTabCard">' +
+      '<div class="sc-h"><div class="sc-t">🏠 시작 화면<span class="sc-s">앱을 열 때</span></div></div>' +
+      '<div class="hint" style="margin-top:-6px;margin-bottom:10px">가계부를 새로 열면 처음 보이는 탭입니다. 고르면 바로 저장돼요.</div>' +
+      '<div class="field"><label for="setStartTab">처음 열 탭</label>' +
+        '<select class="input" id="setStartTab">' + startTabOptions() + '</select>' +
+        '<div class="hint" id="setStartTabHint">' + startTabHintText() + '</div></div>' +
+      '</div>';
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
@@ -6714,8 +6749,8 @@ function cardAlertBodyTemplate(token){
         '<div class="hint">지출·수입 분류와 카드(신용·체크)·결제수단, 계좌를 추가하거나 이름·아이콘·순서를 바꿉니다.</div>' +
         '<button class="btn btn-soft btn-block" type="button" style="margin-top:11px" data-action="open-items">🏷️ 항목 설정 열기</button>' +
       '</div>' +
-      syncCardHtml() +
-      (nativeCardHtml() || cardAlertCardHtml()) +
+      startTabCardHtml() +
+      syncCardHtml() +      nativeCardHtml() +
       widgetStyleCardHtml() +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
@@ -8000,6 +8035,16 @@ function cardAlertBodyTemplate(token){
         return;
       }
       if (ev.target.id === 'stDivCycle' || ev.target.id === 'stDivMode') { updateStockPreview(); return; }
+      /* 설정 › 시작 화면 — 고르는 즉시 저장하고 안내 문구도 바꿔 준다(지금 탭은 그대로 둔다) */
+      if (ev.target.id === 'setStartTab') {
+        if (!state.data.meta) state.data.meta = defaultMeta();
+        state.data.meta.startTab = startTabOf({ startTab: ev.target.value });
+        persist();
+        var stHint = document.getElementById('setStartTabHint');
+        if (stHint) stHint.innerHTML = startTabHintText();
+        toast('시작 화면을 ' + startTabLabel(state.data.meta.startTab) + ' 탭으로 저장했어요');
+        return;
+      }
       if (ev.target.id === 'entryMethod') {
         var m = ev.target.value;
         var aSel = document.getElementById('entryAccount');
@@ -8121,8 +8166,10 @@ function cardAlertBodyTemplate(token){
     if (savedCalMode === 'calendar' || savedCalMode === 'month' || savedCalMode === 'cycle'){
       state.calMode = savedCalMode === 'month' ? 'month' : 'cycle';
     }
-    /* v2.21 — 앱을 열면 언제나 내역 탭 › 목록 보기에서 빠른 기록 폼을 바로 쓸 수 있게 시작한다 */
-    state.tab = 'entries';
+    /* v2.25 — 앱을 새로 열면 설정 › 시작 화면에 저장된 탭으로 시작한다(기본은 예전과 같은 내역).
+       위젯(＋ 빠른 기록)·명시적 딥링크로 들어오면 그 설정과 상관없이 내역 › 빠른 기록으로 간다. */
+    var launch = launchRoute(state.data && state.data.meta);
+    state.tab = launch.tab;
     state.entryView = 'list';
     state.calCycle = cycleKeyForDate(today());
     state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
@@ -8132,6 +8179,12 @@ function cardAlertBodyTemplate(token){
     renderAll();
     setTab(state.tab);
     renderSyncUI();
+    /* 위젯 진입 — 첫 화면부터 설정을 무시하고 내역 › 빠른 기록으로. 주소의 표시는 한 번 치운다
+       (새로고침·재진입 때 같은 빠른 기록 플래그가 다시 걸리지 않게) */
+    if (launch.quick){
+      try { if (history && history.replaceState) history.replaceState(null, '', location.pathname); } catch (e0) {}
+      if (typeof window.__openQuickEntry === 'function') window.__openQuickEntry();
+    }
     if (Sync) Sync.start();
     if (!state.storageOk) toast('이 브라우저에서는 저장이 안 될 수 있어요');
     fetchQuotes();
