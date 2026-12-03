@@ -288,6 +288,11 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .money-wrap .input{padding-right:32px;text-align:right;font-weight:800;font-size:19px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .money-wrap .unit{position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:12.5px;color:var(--muted);font-weight:700;pointer-events:none}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* 할부 '현재 회차 [15] / 총 [18]회' 한 줄 */
+.cur-round{display:flex;align-items:center;gap:8px}
+.cur-round .input{flex:0 0 auto;width:76px;text-align:center;padding-left:8px;padding-right:8px}
+.cur-round .cur-of{font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.cur-round .cur-of b{color:var(--text);font-weight:800}
 .form-grid.is-single{grid-template-columns:1fr}
 .field[hidden]{display:none}
 .seg{display:flex;background:var(--seg);border-radius:14px;padding:4px;gap:3px}
@@ -953,7 +958,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.26';
+var APP_VERSION = '2.27';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1358,6 +1363,42 @@ function instStatus(inst, today){
     next: remainingMonths > 0 ? nextInstCharge(inst, t) : null
   };
 }
+
+/* ---------- 할부 '현재 회차' ↔ '시작 연월' ----------
+   현재 회차 = 오늘까지 납부가 끝난 회차. 예) 15/18 → 15회 납부, 3회 남음.
+   결제일이 지난 마지막 달에서 회차만큼 거꾸로 세면 그 할부의 시작 연월이 나온다.
+   (카드사 앱의 '15/18회차' 표기와 같은 셈법 — 남은 금액·완납월도 instStatus 와 한 글자 다르지 않게 맞춘다) */
+function instChargeMonthBefore(day, from){
+  var f = startOfDay(from || new Date());
+  var d = Math.min(31, Math.max(1, Math.round(Number(day) || 1)));
+  var thisMonth = makeDate(f.getFullYear(), f.getMonth() + 1, d);   /* 말일 보정까지 makeDate 와 같은 규칙 */
+  var key = ymKey(f.getFullYear(), f.getMonth() + 1);
+  return thisMonth.getTime() <= f.getTime() ? key : shiftYm(key, -1);
+}
+function instRoundClamp(round, months){
+  var total = Math.max(1, Math.round(Number(months) || 1));
+  return Math.min(total, Math.max(1, Math.round(Number(round) || 1)));
+}
+function instStartMonthForRound(round, months, day, from){
+  return shiftYm(instChargeMonthBefore(day, from), -(instRoundClamp(round, months) - 1));
+}
+function instRoundForStartMonth(startMonth, months, day, from){
+  var total = Math.max(1, Math.round(Number(months) || 1));
+  var sm = /^\d{4}-\d{2}$/.test(String(startMonth || '')) ? startMonth : instChargeMonthBefore(day, from);
+  var t = startOfDay(from || new Date());
+  var d = Math.min(31, Math.max(1, Math.round(Number(day) || 1)));
+  var paid = 0;
+  for (var i = 0; i < total; i++){
+    var p = parseYm(shiftYm(sm, i));
+    if (makeDate(p.y, p.m, d).getTime() <= t.getTime()) paid++;
+  }
+  return { round: Math.min(total, Math.max(1, paid)), paid: Math.min(paid, total), total: total, beforeFirst: paid === 0, startMonth: sm };
+}
+/* 검사용 창구 — 회차↔시작 연월 왕복 계산을 날짜를 바꿔 가며 확인한다 */
+window.__ledgerInst = {
+  startForRound: function(round, months, day, when){ return instStartMonthForRound(round, months, day, when ? new Date(when) : new Date()); },
+  roundForStart: function(startMonth, months, day, when){ return instRoundForStartMonth(startMonth, months, day, when ? new Date(when) : new Date()); }
+};
 
 /* ---------- 지출 입력에서 만드는 할부 ----------
    지출 내역에 할부로 기록하면 그 원금은 내역 합계에 잡히지 않고,
@@ -2841,6 +2882,8 @@ function totalAssetValue(data, cashBalance){
    앱은 받은 시세에서 종목코드(ticker)가 같은 종목의 현재가만 바꾼다.
    수량·평균 매수가·평입금액은 앱 안(내 저장소·클라우드)에만 있고, 바깥으로는 종목코드만 나간다. */
 var QUOTES_URL = './quotes.json';
+/* 앱(assets/www) 안의 사본은 비어 있을 수 있어, 앱에서는 배포본을 직접 부른다 */
+var QUOTES_LIVE_URL = 'https://engleshope-glitch.github.io/ledger/quotes.json';
 var QUOTES_CACHE_KEY = 'jinhyun.ledger.quotes.v1';
 function normalizeTicker(t){ return String(t == null ? '' : t).replace(/\s+/g, '').toUpperCase(); }
 /* quotes.json 모양을 앱이 믿고 쓸 수 있게 다듬는다 — 이상한 값은 버린다 */
@@ -5156,29 +5199,120 @@ function cardAlertBodyTemplate(token){
     if (typeof fetch !== 'function') return null;
     try { return fetch(url, { cache: 'no-store' }); } catch (e) { return null; }
   }
+  /* ---------- 시세 요청 시간 제한 (v2.27) ----------
+     실시간 시세 함수나 시세 파일이 응답을 주지 않으면 Promise 가 영영 끝나지 않아
+     '시세를 받는 중이에요' 만 뜨고 🔄 버튼이 잠기던 문제가 있었다(실기기 APK v1.0.6).
+     이제 모든 시세 요청에 AbortController + 시간 제한(5~6초)을 걸고,
+     끝나면 성공·실패와 상관없이 반드시 로딩 상태를 푼다. */
+  var QUOTES_FN_TIMEOUT = 5000;    /* ① 실시간 시세 함수(get-quotes) */
+  var QUOTES_FILE_TIMEOUT = 6000;  /* ② quotes.json */
+  function quotesNow(){ return (typeof Date.now === 'function') ? Date.now() : new Date().getTime(); }
+  /* 시간이 지나면 스스로 거절하는 Promise — 원래 요청은 abortFn 으로 끊는다 */
+  function quotesRace(p, ms, label, abortFn){
+    if (!p || typeof p.then !== 'function') return p;
+    return new Promise(function(resolve, reject){
+      var settled = false, timer = null;
+      timer = setTimeout(function(){
+        if (settled) return;
+        settled = true;
+        try { if (typeof abortFn === 'function') abortFn(); } catch (e) {}
+        reject(new Error((label || '시세 요청') + ' ' + Math.round(ms / 1000) + '초 시간 초과'));
+      }, ms);
+      p.then(function(v){ if (settled) return; settled = true; clearTimeout(timer); resolve(v); },
+             function(e){ if (settled) return; settled = true; clearTimeout(timer); reject(e); });
+    });
+  }
+  /* fetch 한 번 — 시간 제한 + AbortController. 검사용 전송기(문자열/JSON)는 그대로 돌려준다 */
+  function fetchQuotesUrl(url, init, ms, label){
+    if (typeof fetch !== 'function') return null;
+    var opt = {};
+    try { Object.keys(init || {}).forEach(function(k){ opt[k] = init[k]; }); } catch (e) { opt = init || {}; }
+    var ctrl = null;
+    try { if (typeof AbortController === 'function'){ ctrl = new AbortController(); opt.signal = ctrl.signal; } } catch (e) { ctrl = null; }
+    var p;
+    try { p = fetch(url, opt); } catch (e) { return null; }
+    if (!p || typeof p.then !== 'function') return p;
+    return quotesRace(p, ms, label, function(){ try { if (ctrl) ctrl.abort(); } catch (e) {} });
+  }
+  /* 응답 본문(JSON) 읽기에도 같은 시간 제한을 건다 */
+  function quotesReadJson(res, ms, label){
+    var p;
+    try { p = (res && typeof res.json === 'function') ? res.json() : res; } catch (e) { return Promise.reject(e); }
+    if (!p || typeof p.then !== 'function') return Promise.resolve(p);
+    return quotesRace(p, ms, label, null);
+  }
+  /* 앱(WebView) 안에서 도는지 — 앱은 assets 를 https://appassets.androidplatform.net 으로 서빙한다 */
+  function isLedgerAppShell(){
+    try {
+      if (window.LedgerAndroid) return true;
+      if (/LedgerApp\//.test(String((window.navigator && navigator.userAgent) || ''))) return true;
+      var href = String((window.location && window.location.href) || '');
+      if (/^https?:\/\/appassets\.androidplatform\.net/i.test(href)) return true;
+      if (/^file:/i.test(href)) return true;
+    } catch (e) {}
+    return false;
+  }
+  /* 시세 파일 주소 — 앱에서는 번들 사본(assets/www/quotes.json)이 비어 있어 늘 배포본을 부른다.
+     웹은 지금 페이지 옆의 quotes.json 을 먼저 보고, 없으면 배포본으로 한 번 더 시도한다. */
+  function quotesFileUrls(){
+    if (isLedgerAppShell()) return [QUOTES_LIVE_URL];
+    return [QUOTES_URL, QUOTES_LIVE_URL];
+  }
+  /* 🔄 버튼의 로딩 상태 — 켜면 잠그고 '시세 받는 중', 끄면 원래대로 되돌린다 */
+  function setQuotesBusy(on){
+    quotesLoading = !!on;
+    var btn = null;
+    try { btn = document.querySelector('[data-action="refresh-quotes"]'); } catch (e) { btn = null; }
+    if (!btn) return;
+    if (on){
+      if (!btn.getAttribute('data-idle-label')) btn.setAttribute('data-idle-label', btn.textContent || '🔄 시세 업데이트');
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = '⏳ 시세 받는 중…';
+    } else {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.textContent = btn.getAttribute('data-idle-label') || '🔄 시세 업데이트';
+    }
+  }
   /* ② 시세 파일(quotes.json) 받기 — 실시간 시세 함수를 못 쓸 때의 폴백 */
   function fetchQuotesFile(opts){
+    opts = opts || {};
     var manual = !!opts.manual;
-    var url = QUOTES_URL + '?t=' + Date.now();
-    var res = null;
-    try { res = (opts.transport || quotesTransport)(url); } catch (e) { res = null; }
-    if (res === null || res === undefined){
-      quotesLoading = false;
-      if (manual) toast(typeof fetch === 'function' ? '시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요' : '이 브라우저에서는 시세를 불러올 수 없어요');
-      return;
+    var ms = opts.fileTimeout || QUOTES_FILE_TIMEOUT;
+    return quotesFileStep(opts, manual, ms);
+  }
+  function quotesFileStep(opts, manual, ms){
+    var urls = quotesFileUrls();
+    var i = 0, lastErr = null;
+    function tryNext(){
+      if (i >= urls.length) return Promise.reject(lastErr || new Error('시세 파일 주소 없음'));
+      var url = urls[i++] + (urls[i - 1].indexOf('?') >= 0 ? '&' : '?') + 't=' + quotesNow();
+      var p = null;
+      try {
+        p = opts.transport
+          ? opts.transport(url)
+          : fetchQuotesUrl(url, { cache: 'no-store' }, ms, '시세 파일');
+      } catch (e) { p = null; }
+      if (p === null || p === undefined){ lastErr = new Error('시세 파일 요청 실패'); return tryNext(); }
+      /* 검사·오프라인 용: 전송기가 이미 JSON/문자열을 돌려주면 바로 쓴다 */
+      if (typeof p.then !== 'function'){
+        var direct = normalizeQuotesModel(p);
+        return direct ? Promise.resolve(direct) : tryNext();
+      }
+      return quotesRace(p, ms, '시세 파일', function(){ try { if (p.abort) p.abort(); } catch (e) {} })
+        .then(function(r){
+          if (r && r.ok === false) throw new Error('시세 응답 ' + r.status);
+          return quotesReadJson(r, ms, '시세 파일 응답');
+        })
+        .then(function(raw){
+          var model = normalizeQuotesModel(raw);
+          if (!model) throw new Error('시세 파일 형식이 아님');
+          return model;
+        })
+        .then(null, function(e){ lastErr = e; return tryNext(); });
     }
-    /* 검사·오프라인 용: 전송기가 이미 JSON/문자열을 돌려주면 바로 반영한다 */
-    if (!res || typeof res.then !== 'function'){ quotesLoading = false; finishQuotes(res, manual, 'file'); return; }
-    res.then(function(r){
-      if (r && r.ok === false) throw new Error('시세 응답 ' + r.status);
-      return (r && typeof r.json === 'function') ? r.json() : r;
-    }).then(function(raw){
-      quotesLoading = false;
-      finishQuotes(raw, manual, 'file');
-    }, function(){
-      quotesLoading = false;
-      if (manual) toast('시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요');
-    });
+    return tryNext();
   }
   /* 실시간 시세 함수 응답이 쓸 만한지 — 내 종목과 맞고, 달러 종목이면 환율도 있어야 한다.
      (환율이 없으면 달러 시세를 원화로 바꿀 수 없으니 시세 파일로 넘긴다) */
@@ -5191,38 +5325,63 @@ function cardAlertBodyTemplate(token){
     });
     return matched > 0 && (!needsFx || model.usdKrw > 0);
   }
-  /* ① 실시간 시세 함수(get-quotes) → 실패하면 ② quotes.json */
+  /* ① 실시간 시세 함수(get-quotes) → 실패·무응답이면 곧바로 ② quotes.json */
   function fetchQuotes(opts){
     opts = opts || {};
     var manual = !!opts.manual;
     if (quotesLoading){ if (manual) toast('시세를 받는 중이에요'); return; }
-    quotesLoading = true;
+    setQuotesBusy(true);
     var tickers = quoteTickerList(state.data);
-    var edge = null;
-    if (tickers.length && opts.edge !== false){
-      try { edge = (opts.edgeTransport || edgeQuotesRequest)(tickers); } catch (e) { edge = null; }
+    var fnMs = opts.edgeTimeout || QUOTES_FN_TIMEOUT;
+    var fileMs = opts.fileTimeout || QUOTES_FILE_TIMEOUT;
+    var source = 'file';
+
+    function liveStep(){
+      if (!tickers.length || opts.edge === false) return Promise.reject(new Error('실시간 시세 생략'));
+      var p = null;
+      try { p = (opts.edgeTransport || edgeQuotesRequest)(tickers); } catch (e) { p = null; }
+      if (p === null || p === undefined) return Promise.reject(new Error('실시간 시세 요청 실패'));
+      /* 검사용: 전송기가 이미 JSON/문자열을 돌려주면 그대로 반영 */
+      if (typeof p.then !== 'function'){
+        var direct = normalizeQuotesModel(p);
+        return quoteModelUsable(state.data, direct) ? Promise.resolve(direct) : Promise.reject(new Error('실시간 시세에 쓸 수 있는 값이 없음'));
+      }
+      return quotesRace(p, fnMs, '실시간 시세', function(){ try { if (p.abort) p.abort(); } catch (e) {} })
+        .then(function(r){
+          if (!r || r.ok === false) throw new Error('실시간 시세 응답 ' + (r && r.status));
+          return quotesReadJson(r, fnMs, '실시간 시세 응답');
+        })
+        .then(function(raw){
+          var model = normalizeQuotesModel(raw);
+          /* 함수가 돌려준 시세가 내 종목과 하나도 안 맞거나 달러 환율이 빠졌으면 시세 파일로 넘어간다 */
+          if (!quoteModelUsable(state.data, model)) throw new Error('실시간 시세에 쓸 수 있는 값이 없음');
+          return model;
+        });
     }
-    /* 검사용: 전송기가 이미 JSON/문자열을 돌려주면 그대로 반영 */
-    if (edge !== null && edge !== undefined && typeof edge.then !== 'function'){
-      quotesLoading = false;
-      finishQuotes(edge, manual, 'live');
-      return;
-    }
-    if (!edge || typeof edge.then !== 'function'){ fetchQuotesFile(opts); return; }
-    edge.then(function(r){
-      if (!r || r.ok === false) throw new Error('실시간 시세 응답 ' + (r && r.status));
-      return (typeof r.json === 'function') ? r.json() : r;
-    }).then(function(raw){
-      var model = normalizeQuotesModel(raw);
-      /* 함수가 돌려준 시세가 내 종목과 하나도 안 맞거나 달러 환율이 빠졌으면 시세 파일로 넘어간다 */
-      if (!quoteModelUsable(state.data, model)) throw new Error('실시간 시세에 쓸 수 있는 값이 없음');
-      quotesLoading = false;
-      finishQuotes(model, manual, 'live');
-    }).then(null, function(){
-      /* 함수가 아직 배포되지 않았거나(404) 잠시 오류·엉뚱한 응답 — 조용히 시세 파일로 넘어간다 */
-      fetchQuotesFile(opts);
-    });
+
+    return liveStep().then(function(model){ source = 'live'; return model; },
+                            function(){ return quotesFileStep(opts, manual, fileMs); })
+      .then(function(model){
+        return finishQuotes(model, manual, source);
+      }, function(){
+        if (manual){
+          toast(tickerCount(state.data)
+            ? '시세를 받지 못했어요. 잠시 뒤 다시 시도해 주세요'
+            : '종목코드가 있는 종목이 없어요');
+        }
+        return -1;
+      })
+      /* 성공·실패와 상관없이 로딩은 반드시 푼다 */
+      .then(function(n){ setQuotesBusy(false); return n; }, function(){ setQuotesBusy(false); return -1; });
   }
+  /* 검사용 창구 — 시세 요청의 시간 제한·폴백·로딩 해제를 브라우저에서 직접 확인한다 */
+  window.__ledgerQuotes = {
+    refresh: function(o){ return fetchQuotes(o || {}); },
+    state: function(){ return { loading: !!quotesLoading, live: !!state.quotesLive, model: state.quotes || null }; },
+    urls: function(){ return quotesFileUrls(); },
+    timeouts: function(){ return { fn: QUOTES_FN_TIMEOUT, file: QUOTES_FILE_TIMEOUT }; },
+    isApp: function(){ return isLedgerAppShell(); }
+  };
   function stocksCardHtml(){
     var list = state.data.stocks || [];
     var ss = stocksSummary(state.data);
@@ -6205,9 +6364,9 @@ function cardAlertBodyTemplate(token){
     host.innerHTML = '<div class="stack">' + periodCard() + head +
       '<div class="card"><div class="card-h"><h2>할부 목록</h2><span class="sub">' + items.length + '건</span></div>' +
       (items.length ? cards :
-        '<div class="empty"><div class="e-ico">💳</div><div class="e-t">등록된 할부가 없어요</div><div class="e-s">시작 연월과 개월 수를 넣으면 남은 개월·완납월이 자동으로 계산됩니다.</div></div>') +
+        '<div class="empty"><div class="e-ico">💳</div><div class="e-t">등록된 할부가 없어요</div><div class="e-s">현재 회차와 총 개월 수를 넣으면 시작 연월·남은 회차·완납월이 자동으로 계산됩니다.</div></div>') +
       '<button class="btn btn-soft btn-block" data-action="add-inst" style="margin-top:12px">' + ICO.plus + ' 할부 추가</button></div>' +
-      '<div class="card"><div class="hint">· 항목을 누르면 수정·삭제할 수 있습니다.<br>· 남은 개월은 오늘까지 지난 결제일을 기준으로 자동 계산됩니다.</div></div></div>';
+      '<div class="card"><div class="hint">· 항목을 누르면 수정·삭제할 수 있습니다.<br>· 남은 회차는 오늘까지 지난 결제일을 기준으로 자동 계산됩니다.<br>· 카드사 앱의 <b>15/18회차</b> 같은 표기를 그대로 넣으면 시작 연월이 거꾸로 채워집니다.</div></div></div>';
   }
 
   /* ================= tabs ================= */
@@ -6421,6 +6580,8 @@ function cardAlertBodyTemplate(token){
     var isNew = !i;
     i = i || { name:'', category:'기타', monthly:'', months:12, day: todayStart().getDate(), startMonth: monthValue(), method: meta().methods[0] || '삼성카드', account:'', active:true, note:'' };
     var mode = (state.modal && state.modal.mode) || 'monthly';
+    var monthsNow = Math.max(1, Math.min(120, Math.round(Number(i.months) || 1)));
+    var roundNow = instRoundForStartMonth(i.startMonth, monthsNow, i.day, today());
     var amountVal = mode === 'total'
       ? (i.monthly && i.months ? won(Number(i.monthly) * Number(i.months)) : '')
       : (i.monthly ? won(i.monthly) : '');
@@ -6434,9 +6595,10 @@ function cardAlertBodyTemplate(token){
         field('할부 개월', '<input class="input num" id="iMonths" type="number" inputmode="numeric" min="1" max="120" value="' + (i.months || 12) + '">') +
       '</div>' +
       '<div class="hint" id="instHelper"></div>' +
+      field('현재 회차', '<div class="cur-round"><input class="input num" id="iCur" type="number" inputmode="numeric" min="1" max="' + monthsNow + '" value="' + roundNow.round + '"><span class="cur-of">/ 총 <b id="iCurTotal">' + monthsNow + '</b>회</span></div>', '명세표의 회차를 넣으면 시작 연월이 자동으로 채워집니다.') +
       '<div class="form-grid">' +
-        field('결제일', '<select class="input" id="iDay">' + dayOptions(i.day) + '</select>') +
         field('시작 연월', '<input class="input" id="iStart" type="month" value="' + esc(i.startMonth) + '">') +
+        field('결제일', '<select class="input" id="iDay">' + dayOptions(i.day) + '</select>') +
       '</div>' +
       '<div class="form-grid">' +
         field('결제수단', '<select class="input" id="iMethod">' + methodOptions(i.method) + '</select>') +
@@ -6966,7 +7128,7 @@ function cardAlertBodyTemplate(token){
   function openModal(type, id, extra){
     var prev = state.modal;
     if (!prev) state.scrollLockY = scrollTargetNow();
-    state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null };
+    state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null, roundDriven:false };
     if (extra) Object.keys(extra).forEach(function(k){ state.modal[k] = extra[k]; });
     if (prev) state.modalStack.push(prev);
     else state.modalStack = [];
@@ -6981,7 +7143,7 @@ function cardAlertBodyTemplate(token){
   }
   function closeModal(){ state.modal = null; state.modalStack = []; renderModal(); }
   function openModalReplace(type, id, extra){
-    state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null };
+    state.modal = { type:type, id:id || null, mode:'monthly', itemsTab:'expense', editing:null, roundDriven:false };
     if (extra) Object.keys(extra).forEach(function(k){ state.modal[k] = extra[k]; });
     renderModal();
   }
@@ -7058,13 +7220,50 @@ function cardAlertBodyTemplate(token){
     var mode = state.modal.mode || 'monthly';
     var amtEl = document.getElementById('iAmount');
     var moEl = document.getElementById('iMonths');
+    var curEl = document.getElementById('iCur');
+    var startEl = document.getElementById('iStart');
+    var dayEl = document.getElementById('iDay');
     var amt = parseAmount(amtEl ? amtEl.value : '');
-    var months = Math.max(1, Math.min(120, Number(moEl && moEl.value) || 1));
-    if (!amt) { helper.innerHTML = '금액과 개월 수를 입력하면 월 납부액·완납월을 계산해 드립니다.'; return; }
-    if (mode === 'total') {
-      helper.innerHTML = '총 <b>' + wonUnit(amt) + '</b> ÷ ' + months + '개월 = 월 <b>' + wonUnit(Math.round(amt / months)) + '</b>';
+    var months = Math.max(1, Math.min(120, Math.round(Number(moEl && moEl.value) || 1)));
+    var monthly = mode === 'total' ? Math.round(amt / months) : amt;
+    var day = Math.min(31, Math.max(1, Number(dayEl && dayEl.value) || 1));
+    var start = /^\d{4}-\d{2}$/.test(startEl ? startEl.value : '') ? startEl.value : monthValue();
+    var lines = [];
+    if (!amt){ lines.push('금액과 개월 수를 입력하면 월 납부액·완납월을 계산해 드립니다.'); }
+    else if (mode === 'total'){ lines.push('총 <b>' + wonUnit(amt) + '</b> ÷ ' + months + '개월 = 월 <b>' + wonUnit(monthly) + '</b>'); }
+    else { lines.push('월 <b>' + wonUnit(amt) + '</b> × ' + months + '개월 = 총 <b>' + wonUnit(amt * months) + '</b>'); }
+    /* 지금 입력한 시작 연월·회차로 실제 목록에 어떻게 잡힐지 미리 보여 준다 */
+    var t = today();
+    var preview = instStatus({ startMonth: start, months: months, day: day, monthly: Math.max(0, monthly), principal: Math.max(0, monthly) * months, active: true }, t);
+    var tail;
+    if (preview.done) tail = '<b>' + preview.total + '/' + preview.total + '</b>회 · ' + fmtDot(preview.completionYm) + ' 완납';
+    else if (preview.paid > 0) tail = '<b>' + preview.paid + '/' + preview.total + '</b>회 · ' + preview.remainingMonths + '회 남음 · 잔액 <b>' + wonUnit(preview.remainingAmount) + '</b> · ' + fmtDot(preview.completionYm) + ' 완납';
+    else tail = '아직 1회차 납부 전 · 잔액 <b>' + wonUnit(preview.remainingAmount) + '</b> · ' + fmtDot(preview.completionYm) + ' 완납';
+    if (preview.next) tail += ' · 다음 결제 ' + fmtMd(preview.next) + ' (' + dday(preview.next, t) + ')';
+    lines.push(tail);
+    helper.innerHTML = lines.join('<br>');
+    var totEl = document.getElementById('iCurTotal');
+    if (totEl) totEl.textContent = String(months);
+    if (curEl) curEl.max = String(months);
+  }
+
+  /* 현재 회차 ↔ 시작 연월 한 쪽을 고치면 다른 쪽도 따라가게 맞춘다 */
+  function syncInstRound(){
+    if (!state.modal || state.modal.type !== 'inst') return;
+    var curEl = document.getElementById('iCur');
+    var startEl = document.getElementById('iStart');
+    var moEl = document.getElementById('iMonths');
+    var dayEl = document.getElementById('iDay');
+    if (!curEl || !startEl) return;
+    var months = Math.max(1, Math.min(120, Math.round(Number(moEl && moEl.value) || 1)));
+    var day = Math.min(31, Math.max(1, Number(dayEl && dayEl.value) || 1));
+    if (state.modal.roundDriven){
+      var r = instRoundClamp(curEl.value, months);
+      curEl.value = String(r);
+      startEl.value = instStartMonthForRound(r, months, day, today());
     } else {
-      helper.innerHTML = '월 <b>' + wonUnit(amt) + '</b> × ' + months + '개월 = 총 <b>' + wonUnit(amt * months) + '</b>';
+      var start = /^\d{4}-\d{2}$/.test(startEl.value) ? startEl.value : monthValue();
+      curEl.value = String(instRoundForStartMonth(start, months, day, today()).round);
     }
   }
 
@@ -7118,6 +7317,12 @@ function cardAlertBodyTemplate(token){
       var startVal = g('iStart').value;
       var ip = { name:iName, category:g('iCategory').value, monthly:monthly, months:months, day:Number(g('iDay').value) || 1,
         startMonth: /^\d{4}-\d{2}$/.test(startVal) ? startVal : monthValue(), method:g('iMethod').value, account:isBankMethod(g('iMethod').value) ? g('iAccount').value : '', note:'' };
+      /* 현재 회차로 입력한 경우 — 저장 직전 한 번 더 회차 기준으로 시작 연월을 맞춘다 */
+      if (m.roundDriven){
+        var curElS = g('iCur');
+        var curValS = curElS ? String(curElS.value == null ? '' : curElS.value).replace(/[^\d]/g, '') : '';
+        if (curValS !== '') ip.startMonth = instStartMonthForRound(Number(curValS), months, ip.day, today());
+      }
       if (m.id) {
         var ix = state.data.installments.find(function(x){ return x.id === m.id; });
         if (ix) {
@@ -8023,6 +8228,22 @@ function cardAlertBodyTemplate(token){
           money.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
         }
       }
+      if (t.id === 'iCur'){
+        /* 현재 회차를 고치면 그 회차가 마지막으로 지난 결제일이 되도록 시작 연월을 거꾸로 채운다 */
+        var curVal = String(t.value == null ? '' : t.value).replace(/[^\d]/g, '');
+        if (curVal !== ''){
+          var moElC = document.getElementById('iMonths');
+          var monthsC = Math.max(1, Math.min(120, Math.round(Number(moElC && moElC.value) || 1)));
+          var dayElC = document.getElementById('iDay');
+          var startElC = document.getElementById('iStart');
+          if (startElC){
+            startElC.value = instStartMonthForRound(Number(curVal) || 1, monthsC, Number(dayElC && dayElC.value) || 1, today());
+          }
+          if (state.modal) state.modal.roundDriven = true;
+        }
+        updateInstHelper();
+        return;
+      }
       if (t.id === 'iAmount' || t.id === 'iMonths') updateInstHelper();
       if (t.id === 'entryAmount' || t.id === 'entryInstMonthsCustom') updateEntryInstHint();
       if (/^st(Qty|Avg|Price|DivAmount|DivCycle|DivMode)$/.test(t.id || '')) updateStockPreview();
@@ -8036,6 +8257,16 @@ function cardAlertBodyTemplate(token){
         return;
       }
       if (ev.target.id === 'stDivCycle' || ev.target.id === 'stDivMode') { updateStockPreview(); return; }
+      /* 할부 현재 회차 ↔ 시작 연월 — 한 쪽을 바꾸면 다른 쪽도 따라온다 */
+      if (ev.target.id === 'iCur' || ev.target.id === 'iStart' || ev.target.id === 'iDay' || ev.target.id === 'iMonths') {
+        if (state.modal && state.modal.type === 'inst'){
+          if (ev.target.id === 'iStart') state.modal.roundDriven = false;
+          else if (ev.target.id === 'iCur') state.modal.roundDriven = true;
+          syncInstRound();
+          updateInstHelper();
+        }
+        return;
+      }
       /* 설정 › 시작 화면 — 고르는 즉시 저장하고 안내 문구도 바꿔 준다(지금 탭은 그대로 둔다) */
       if (ev.target.id === 'setStartTab') {
         if (!state.data.meta) state.data.meta = defaultMeta();
