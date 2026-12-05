@@ -262,8 +262,10 @@ h1,h2,h3,p{margin:0}
   .badge.inst{background:rgba(45,212,191,.2);color:#5eead4}
 }
 
-/* badges & switch */
-.badge{display:inline-flex;align-items:center;gap:3px;flex:none;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);white-space:nowrap;letter-spacing:-.01em}
+/* badges & switch — 배지의 크기(패딩·높이·글자·모서리·굵기)는 이 `.badge` 한 곳에서만 정한다.
+   아래 수정자(.warn .grey .fixed .sub .inst …)는 색만 바꾼다. 수정자 이름은 다른 화면의
+   컴포넌트 클래스와 겹치지 않는 것을 쓴다(예: 할부 카드는 `.inst-card`, 배지는 `.badge.inst`). */
+.badge{display:inline-flex;align-items:center;gap:3px;flex:none;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);white-space:nowrap;letter-spacing:-.01em;line-height:1.45;border:0}
 .badge.warn{background:var(--warn-bg);color:var(--warn-fg)}
 .badge.ok{background:rgba(12,166,120,.12);color:var(--pos)}
 .badge.grey{background:var(--card-2);color:var(--muted)}
@@ -497,10 +499,12 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 .acc-cards.is-paid .acc-cards-list{color:var(--text)}
 .acc-cards.is-paid .acc-cards-sum em{color:var(--pos);font-weight:800}
 
-/* installment cards */
-.inst{border:1px solid var(--card-line);border-radius:18px;padding:15px;background:var(--card);cursor:pointer;box-shadow:var(--shadow)}
-.inst + .inst{margin-top:10px}
-.inst.inactive{opacity:.55}
+/* installment cards — 클래스 이름을 `inst-card` 로 둔다. `.inst` 는 내역의 `할부 1/2` 배지
+   (`<span class="badge inst">`)가 쓰는 이름이라, 카드에 같은 이름을 쓰면 `.inst` 규칙의
+   padding:15px · border-radius:18px 가 배지에 덮어써져 배지만 커진다(v2.31 수정). */
+.inst-card{border:1px solid var(--card-line);border-radius:18px;padding:15px;background:var(--card);cursor:pointer;box-shadow:var(--shadow)}
+.inst-card + .inst-card{margin-top:10px}
+.inst-card.inactive{opacity:.55}
 .inst-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .inst-foot{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);font-weight:600;margin-top:10px}
 .prog{height:8px;border-radius:999px;background:var(--card-2);overflow:hidden;margin-top:11px}
@@ -958,7 +962,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.27';
+var APP_VERSION = '2.31';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -2884,6 +2888,9 @@ function totalAssetValue(data, cashBalance){
 var QUOTES_URL = './quotes.json';
 /* 앱(assets/www) 안의 사본은 비어 있을 수 있어, 앱에서는 배포본을 직접 부른다 */
 var QUOTES_LIVE_URL = 'https://engleshope-glitch.github.io/ledger/quotes.json';
+/* v2.30 — APK 의 `⚙ 설정 › 🌐 웹 버전` 카드가 여는 주소(배포된 웹앱). 앱은 내장 페이지를 보여 주므로
+   같은 장부를 폰 브라우저·PC 에서 열 때 쓴다. MainActivity.WEB_URL 과 같은 값이어야 한다. */
+var WEB_APP_URL = 'https://engleshope-glitch.github.io/ledger/';
 var QUOTES_CACHE_KEY = 'jinhyun.ledger.quotes.v1';
 function normalizeTicker(t){ return String(t == null ? '' : t).replace(/\s+/g, '').toUpperCase(); }
 /* quotes.json 모양을 앱이 믿고 쓸 수 있게 다듬는다 — 이상한 값은 버린다 */
@@ -6343,7 +6350,7 @@ function cardAlertBodyTemplate(token){
       var badge = st.done ? ' ok' : (st.remainingMonths <= 1 ? ' warn' : '');
       var acct = i.account ? accountName(i.account) : '';
       var principal = instPrincipal(i);
-      return '<div class="inst' + (i.active === false ? ' inactive' : '') + '" data-action="edit-inst" data-id="' + esc(i.id) + '" role="button" tabindex="0">' +
+      return '<div class="inst-card' + (i.active === false ? ' inactive' : '') + '" data-action="edit-inst" data-id="' + esc(i.id) + '" role="button" tabindex="0">' +
         '<div class="inst-head"><div class="row-main"><div class="row-t">' + esc(i.name) +
           (i.entryId ? ' <span class="badge grey">지출에서 자동</span>' : '') + '</div>' +
           '<div class="row-s">' + esc(i.method) + '<span class="sep">·</span>매월 ' + i.day + '일<span class="sep">·</span>' + fmtDot(i.startMonth) + ' 시작' +
@@ -6827,7 +6834,9 @@ function cardAlertBodyTemplate(token){
   }
 
   /* APK(네이티브 앱)에서만 보이는 설정 카드 — 카드 알림 안내와 앱 설정 진입을 한 장으로 합쳤다.
-     알림 권한·자동 입력 켜기/끄기·최근 인식 기록은 앱 설정 화면에 있고, 위젯 스타일은 옆 카드에서 바로 연다.
+     알림 권한·자동 입력 켜기/끄기·최근 인식 기록은 앱 설정 화면에 있다.
+     위젯 설정은 v2.28 에서 이 카드에서 떼어 내 독립 메뉴(`widgetStyleCardHtml`)로 만들었고,
+     v2.29 에서 ☁️ 클라우드 동기화 바로 아래로 자리를 옮겼다.
      SQL 복사·파서 테스트 같은 개발용 도구는 접어 둔다. */
   function nativeCardHtml(){
     if (!isNativeApp()) return '';
@@ -6854,14 +6863,36 @@ function cardAlertBodyTemplate(token){
       '</div>';
   }
 
-  /* APK 전용 — ＋ 빠른 기록 위젯 스타일 카드. 앱 설정(SettingsActivity)의 위젯 스타일 섹션으로 바로 간다.
+  /* APK 전용 — ⚙ 설정의 독립 메뉴 '🎨 위젯 설정'.
+     v2.28: ⚡ 카드 알림 자동 입력 카드에 붙어 있어 그 설정의 하위 항목처럼 보이던 것을 떼어 독립 메뉴로 만들었다.
+     v2.29: 설정 맨 위에 있던 이 메뉴를 ☁️ 클라우드 동기화 카드 **바로 아래**로 내렸다(자주 쓰는 메뉴가 아니라
+     동기화·기기 설정과 묶여 있는 편이 자연스럽다는 요청). 카드 어디를 눌러도 위젯 설정 화면이 바로 열린다.
      브라우저에는 브리지가 없으니 카드도 뜨지 않는다. */
   function widgetStyleCardHtml(){
     if (!isNativeApp()) return '';
-    return '<div class="sync-card" style="word-break:keep-all" id="widgetStyleCard">' +
-      '<div class="sc-h"><div class="sc-t">🎨 위젯 스타일<span class="sc-s">＋ 빠른 기록</span></div></div>' +
-      '<div class="hint">홈 화면 <b>＋ 빠른 기록</b> 위젯의 배경 투명도·테마·글자/아이콘 색·글자 크기를 정합니다.</div>' +
-      '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-widget-settings">🎨 위젯 스타일 설정 열기</button>' +
+    return '<div class="sync-card" role="button" tabindex="0" data-action="native-widget-settings" id="widgetStyleCard" style="word-break:keep-all;cursor:pointer">' +
+      '<div class="sc-h" style="margin-bottom:0">' +
+        '<div class="sc-t">🎨 위젯 설정<span class="sc-s">＋ 빠른 기록</span></div>' +
+        '<span style="color:var(--muted);font-size:18px;font-weight:800;line-height:1">›</span>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:6px">홈 화면 <b>＋ 빠른 기록</b> 위젯의 <b>배경 투명도 · 테마 · 글자/아이콘 색</b>을 정합니다. 여기를 누르면 바로 열려요.</div>' +
+      '</div>';
+  }
+
+  /* APK 전용 — ⚙ 설정 의 `🌐 웹 버전` 바로가기(v2.30).
+     앱은 인터넷이 없어도 열리는 내장 페이지를 보여 주므로, 같은 장부를 폰 브라우저(홈 화면에 추가)나
+     PC 에서 열고 싶을 때 주소를 보여 주고 `웹 버전으로 열기`(기본 브라우저) · `주소 복사` 를 제공한다.
+     브리지가 없는 PC 브라우저에서는 이 카드가 뜨지 않는다(isNativeApp). */
+  function webVersionCardHtml(){
+    if (!isNativeApp()) return '';
+    return '<div class="sync-card" style="word-break:keep-all" id="webVersionCard">' +
+      '<div class="sc-h"><div class="sc-t">🌐 웹 버전<span class="sc-s">브라우저 · PC</span></div></div>' +
+      '<div class="hint">같은 장부를 폰 브라우저나 PC 에서도 열 수 있어요. <b>클라우드 동기화</b>에 로그인한 계정이면 기록이 그대로 보입니다.</div>' +
+      '<div class="hint" id="webVersionUrl" style="margin-top:6px;color:var(--accent);word-break:break-all">' + esc(WEB_APP_URL) + '</div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="web-open">🌐 웹 버전으로 열기</button>' +
+        '<button type="button" class="btn btn-sm" data-action="web-link-copy">주소 복사</button>' +
+      '</div>' +
       '</div>';
   }
 
@@ -6913,8 +6944,10 @@ function cardAlertBodyTemplate(token){
         '<button class="btn btn-soft btn-block" type="button" style="margin-top:11px" data-action="open-items">🏷️ 항목 설정 열기</button>' +
       '</div>' +
       startTabCardHtml() +
-      syncCardHtml() +      nativeCardHtml() +
+      syncCardHtml() +
       widgetStyleCardHtml() +
+      webVersionCardHtml() +
+      nativeCardHtml() +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
@@ -7921,6 +7954,8 @@ function cardAlertBodyTemplate(token){
           else LedgerAndroid.openAppSettings();
         } catch (e) {}
         break;
+      case 'web-open': try { LedgerAndroid.openWebVersion(); } catch (e) {} break;
+      case 'web-link-copy': try { LedgerAndroid.copyWebLink(); } catch (e) {} break;
       case 'pc-link-copy': try { LedgerAndroid.copyPcLink(); } catch (e) {} break;
       case 'pc-link-share': try { LedgerAndroid.sharePcLink(); } catch (e) {} break;
       case 'open-sync': openModal('settings'); renderSyncUI(); break;
