@@ -994,7 +994,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.32';
+var APP_VERSION = '2.33';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1854,11 +1854,13 @@ function calGrid(ym){
   }
   return { y: p.y, m: p.m, pad: pad, days: dim, rows: rows, cells: cells, label: p.y + '년 ' + p.m + '월' };
 }
-/* 날짜칸에 들어갈 숫자. 만원 이상은 '1.5만'처럼 줄여 좁은 칸에서도 넘치지 않게 한다. */
+/* 날짜칸에 들어갈 숫자.
+   10만원 미만은 '15,000'처럼 전체 금액(천 단위 콤마)으로, 10만원 이상은 '10만'·'15.2만'처럼
+   만원 단위로 줄여 좁은 칸에서도 넘치지 않게 한다. */
 function calAmount(v){
   var n = Math.abs(Math.round(Number(v) || 0));
   if (!n) return '0';
-  if (n < 10000) return won(n);
+  if (n < 100000) return won(n);
   if (n < 1000000){
     var m = Math.round(n / 1000) / 10;
     return (m === Math.round(m) ? String(Math.round(m)) : m.toFixed(1)) + '만';
