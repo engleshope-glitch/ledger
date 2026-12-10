@@ -10,9 +10,29 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="가계부">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="./manifest.webmanifest">
+<script>
+/* v2.32 — PWA 설치 이벤트(beforeinstallprompt)는 첫 페인트 전에 올 수 있다.
+   앱 스크립트보다 먼저 붙잡아 두어야 이벤트를 놓치지 않는다(모바일 '홈 화면에 추가'가 안 되던 원인). */
+(function () {
+  var s = window.__PWA__ = { deferred: null, installed: false };
+  try {
+    if (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) s.installed = true;
+  } catch (e) {}
+  window.addEventListener('beforeinstallprompt', function (e) {
+    try { e.preventDefault(); } catch (err) {}
+    s.deferred = e;
+    try { window.dispatchEvent(new CustomEvent('pwa-available')); } catch (err) {}
+  });
+  window.addEventListener('appinstalled', function () {
+    s.deferred = null;
+    s.installed = true;
+    try { window.dispatchEvent(new CustomEvent('pwa-installed')); } catch (err) {}
+  });
+})();
+</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20192%20192%22%3E%3Crect%20width%3D%22192%22%20height%3D%22192%22%20rx%3D%2242%22%20fill%3D%22%230CAE90%22%2F%3E%3Cpath%20fill%3D%22%23FFFFFF%22%20d%3D%22M132.59%2043.79%20131.52%2041.8%20129.99%2040.42%20128.15%2039.66%20125.7%2039.5%2063.39%2046.7%2061.86%2047.31%2060.17%2048.69%2058.79%2051.44%2058.79%2054.05%2060.33%2066.45%2071.35%2069.97%2081.3%2072.57%2085.74%2073.49%2092.48%2074.41%2099.37%2074.56%20104.42%2074.11%20111.92%2072.73%20117.89%2071.2%20114.68%2043.33%20115.29%2043.02%20124.94%2042.11%20126.16%2050.99%20128%2067.98%20135.04%2065.53Z%22%2F%3E%3Cpath%20fill%3D%22%23FFFFFF%22%20fill-rule%3D%22evenodd%22%20d%3D%22M44.1%2069.05%2043.33%2070.58%2043.02%2071.96%2043.18%20129.53%2044.1%20133.82%2046.39%20139.18%2049.15%20143.16%2053.89%20147.6%2056.8%20149.44%2060.17%20150.97%2063.23%20151.89%2067.22%20152.5%20125.09%20152.5%20130.3%20151.58%20135.81%20149.28%20139.64%20146.68%20143.92%20142.24%20145.91%20139.18%20147.29%20136.42%20148.67%20132.29%20149.28%20128.46%20149.28%2071.5%20148.67%2069.67%20146.99%2067.67%20144.08%2066.45%20140.25%2066.6%20125.7%2071.66%20116.52%2074.41%20106.72%2076.56%2099.52%2077.32%2090.79%2077.01%2082.37%2075.64%2068.9%2072.11%2051.44%2066.45%2048.23%2066.45%2046.7%2066.91%2044.86%2068.13ZM119.43%20141.32%20120.34%20140.25%20125.4%20140.25%20126.16%20140.86%20126.32%20141.78%20125.86%20142.39%20125.09%20142.7%20120.5%20142.7%20119.73%20142.24ZM108.71%20141.17%20109.63%20140.25%20114.83%20140.25%20115.6%20141.01%20115.6%20141.78%20114.68%20142.7%20109.78%20142.7%20109.01%20142.24ZM98.14%20141.01%2098.91%20140.25%20104.11%20140.25%20104.88%20141.01%20104.88%20141.78%20103.96%20142.7%2099.06%20142.7%2098.14%20141.93ZM87.43%20141.01%2088.19%20140.25%2093.24%20140.25%2094.16%20141.01%2094.16%20141.78%2093.24%20142.7%2088.34%20142.7%2087.43%20141.93ZM76.71%20141.17%2077.63%20140.25%2082.68%20140.25%2083.44%20140.86%2083.6%20141.78%2082.53%20142.7%2077.63%20142.7%2076.86%20142.09ZM66.14%20141.01%2066.91%20140.25%2071.96%20140.25%2072.73%20140.86%2072.88%20141.78%2071.96%20142.7%2067.22%20142.7%2066.14%20141.93ZM135.96%20136.42%20136.11%20137.65%20132.9%20140.1%20131.37%20140.86%20130.76%20140.86%20129.99%20140.1%20129.99%20139.33%20130.6%20138.56%20132.13%20137.8%20134.28%20136.11%20135.35%20135.96ZM56.34%20136.42%2056.96%20135.96%2058.03%20136.11%2060.17%20137.8%2062.01%20138.72%2062.47%20139.48%2062.32%20140.25%2061.55%20140.86%2060.94%20140.86%2058.95%20139.79%2056.34%20137.8ZM140.86%20126.47%20141.78%20127.23%20141.63%20128.61%20139.94%20132.75%20139.33%20133.21%20138.72%20133.21%20137.8%20132.44%20137.8%20131.67%20138.72%20129.84%20139.48%20127.08%20140.25%20126.47ZM51.44%20126.47%2052.06%20126.47%2052.82%20127.08%2053.28%20128.92%2054.35%20131.22%2054.51%20132.44%2053.74%20133.21%2052.98%20133.21%2052.36%20132.75%2051.14%20129.99%2050.53%20127.39ZM140.86%20115.29%20141.78%20115.44%20142.39%20116.21%20142.39%20121.57%20141.32%20122.49%20140.4%20122.18%20139.94%20121.57%20139.94%20116.21ZM50.83%20115.29%2051.44%20115.29%2052.36%20116.06%2052.36%20121.57%2051.29%20122.49%2050.68%20122.33%2049.91%20121.42%2049.91%20116.21ZM50.68%20104.27%2051.6%20104.27%2052.36%20105.03%2052.36%20110.39%2051.29%20111.31%2050.68%20111.16%2049.91%20110.24%2049.91%20105.19ZM141.01%20104.11%20141.93%20104.42%20142.39%20105.03%20142.39%20110.39%20141.32%20111.31%20140.56%20111.16%20139.94%20110.39%20139.94%20105.03ZM140.71%2093.09%20141.63%2093.09%20142.39%2094.01%20142.39%2099.22%20141.47%20100.13%20140.86%20100.13%20139.94%2099.37%20139.94%2093.86ZM50.68%2093.09%2051.6%2093.09%2052.36%2093.86%2052.36%2099.37%2051.6%20100.13%2050.53%2099.98%2049.91%2099.22%2049.91%2094.01ZM140.86%2081.91%20141.78%2082.07%20142.39%2082.83%20142.39%2088.04%20141.47%2088.96%20140.71%2088.96%20139.94%2088.19%20139.94%2082.83ZM50.83%2081.91%2051.44%2081.91%2052.36%2082.68%2052.36%2088.19%2051.6%2088.96%2050.53%2088.8%2049.91%2088.04%2049.91%2082.83Z%22%2F%3E%3C%2Fsvg%3E">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="description" content="결산 · 주별 · 카드별 · 계좌별 · 고정지출 · 구독 · 할부를 한 곳에서 보는 개인 가계부">
 <title>가계부</title>
 <style>
@@ -570,6 +590,17 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 #toast{position:fixed;left:50%;bottom:calc(94px + var(--safe-b));transform:translate(-50%,14px);background:#191F28;color:#fff;font-size:13px;font-weight:700;padding:12px 18px;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.28);opacity:0;pointer-events:none;transition:.22s;z-index:80;max-width:calc(100vw - 40px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* 홈 화면에 추가(PWA) 안내 줄 — 설치 창을 띄울 수 있을 때만 보인다 */
+.pwa-bar{display:flex;align-items:center;gap:9px;margin-bottom:10px;padding:9px 9px 9px 12px;border-radius:14px;background:var(--accent-soft);border:1px solid var(--accent-soft-2);font-size:12px;line-height:1.45;color:var(--sub);word-break:keep-all}
+.pwa-bar[hidden]{display:none}
+.pwa-bar .pb-ico{font-size:15px;line-height:1;flex:none}
+.pwa-bar .pb-t{flex:1;min-width:0}
+.pwa-bar .btn{flex:none;height:30px;padding:0 12px;font-size:12px}
+.pwa-bar .pb-x{flex:none;border:0;background:transparent;color:var(--muted);font-size:14px;line-height:1;padding:6px 4px;cursor:pointer}
+.pwa-steps{margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--sub)}
+.pwa-steps li{margin:2px 0}
+.pwa-steps b{color:var(--text)}
+
 /* sync pill / banner / card */
 .top-actions{display:flex;align-items:center;gap:8px;flex:none}
 .brand > div{min-width:0}
@@ -819,6 +850,7 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 </nav>
 
 <main class="app-main">
+  <div class="pwa-bar" id="pwaBar" hidden></div>
   <section class="view" data-view="summary">
     <div class="stack" id="summaryRoot"></div>
   </section>
@@ -962,7 +994,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.31';
+var APP_VERSION = '2.32';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -6922,6 +6954,135 @@ function cardAlertBodyTemplate(token){
       '</div>';
   }
 
+  /* ------------------------------ 홈 화면에 추가(PWA) ------------------------------
+     v2.32 — Chrome·삼성 인터넷이 쏘는 beforeinstallprompt 를 head 의 작은 스크립트가 먼저 받아
+     window.__PWA__ 에 담아 둔다. 그 이벤트가 있으면 설정 카드·상단 안내 줄에 실제 설치 버튼을 띄우고,
+     인앱 브라우저·iOS·삼성 인터넷·이미 설치된 경우처럼 이벤트가 오지 않아도 버튼이 무반응이 되지 않도록
+     브라우저별 수동 설치 안내를 보여 준다. */
+  var PWA_BAR_KEY = 'ledger.pwa.bar.dismissed';
+  function pwaState(){
+    if (!window.__PWA__) window.__PWA__ = { deferred: null, installed: false };
+    return window.__PWA__;
+  }
+  function pwaMatch(m){
+    try { return !!(window.matchMedia && window.matchMedia(m).matches); } catch (e) { return false; }
+  }
+  function pwaStandalone(){
+    var s = pwaState();
+    return !!s.installed || pwaMatch('(display-mode: standalone)') || pwaMatch('(display-mode: minimal-ui)') ||
+      pwaMatch('(display-mode: fullscreen)') || window.navigator.standalone === true ||
+      String(document.referrer || '').indexOf('android-app://') === 0;
+  }
+  function pwaEnv(){
+    var ua = navigator.userAgent || '';
+    if (pwaStandalone()) return 'installed';
+    if (/KAKAOTALK|NAVER\(inapp|DaumApps|Instagram|FBAN|FBAV|FB_IAB|Line\/|Twitter|Snapchat|Pinterest|WhatsApp|Everytime|GoogleApp/i.test(ua)) return 'inapp';
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/SamsungBrowser/i.test(ua)) return 'samsung';
+    if (/Android/i.test(ua)) return 'android';
+    if (/Edg\//i.test(ua)) return 'edge';
+    if (/Chrome\//i.test(ua) || /Chromium/i.test(ua)) return 'chromepc';
+    return 'other';
+  }
+  /* 인앱 브라우저에서 Chrome 으로 같은 주소를 다시 연다(Android 전용) */
+  function pwaOpenInChrome(){
+    var href = String(location.href);
+    if (href.indexOf('https://') !== 0) return false;
+    location.href = 'intent://' + href.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+    return true;
+  }
+  function pwaSteps(env){
+    if (env === 'inapp') return {
+      intro: '지금은 <b>앱 안의 브라우저</b>라 설치 창이 뜨지 않아요. Chrome 으로 열면 설치할 수 있어요.',
+      steps: ['오른쪽 위 <b>⋯</b>(또는 <b>≡</b>) → <b>다른 브라우저로 열기</b>', 'Chrome 에서 <b>⋮ → 홈 화면에 추가</b>'],
+      cta: /Android/i.test(navigator.userAgent || '') ? '<button type="button" class="btn btn-soft btn-sm btn-block" data-action="pwa-open-browser" style="margin-top:9px">Chrome 으로 열기</button>' : ''
+    };
+    if (env === 'ios') return {
+      intro: 'Safari 에서 열어야 홈 화면에 추가할 수 있어요.',
+      steps: ['아래 <b>공유</b> 버튼(□↑)을 누릅니다', '<b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b>'],
+      cta: ''
+    };
+    if (env === 'samsung') return {
+      intro: '삼성 인터넷은 메뉴에서 추가합니다.',
+      steps: ['아래 <b>≡</b> → <b>현재 페이지 추가</b>', '<b>홈 화면</b>을 고르고 <b>추가</b>'],
+      cta: ''
+    };
+    if (env === 'android') return {
+      intro: 'Chrome 메뉴에서 추가합니다.',
+      steps: ['오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)', '<b>추가</b>·<b>설치</b>를 누릅니다'],
+      cta: ''
+    };
+    if (env === 'edge') return {
+      intro: 'PC Edge 는 주소창의 설치 아이콘으로 추가합니다.',
+      steps: ['주소창 오른쪽 <b>앱 설치</b> 아이콘', '또는 <b>⋯ → 앱 → 이 사이트를 앱으로 설치</b>'],
+      cta: ''
+    };
+    if (env === 'chromepc') return {
+      intro: 'PC Chrome 은 주소창의 설치 아이콘으로 추가합니다.',
+      steps: ['주소창 오른쪽 <b>설치</b> 아이콘(모니터↓)', '또는 <b>⋮ → 저장 및 공유 → 바로가기 만들기</b>'],
+      cta: ''
+    };
+    return { intro: '브라우저 메뉴에서 <b>홈 화면에 추가</b>를 찾아 눌러 주세요.', steps: [], cta: '' };
+  }
+  function pwaCardBody(){
+    var s = pwaState(), env = pwaEnv();
+    if (env === 'installed') {
+      return '<div class="hint"><b>✅ 홈 화면 앱으로 실행 중</b>이에요. 주소창 없이 전체 화면으로 열리고 있어요.</div>';
+    }
+    if (s.deferred) {
+      return '<div class="hint">주소창 없이 앱처럼 열 수 있어요. 홈 화면에 아이콘이 생기고, 누르면 바로 시작합니다.</div>' +
+        '<button type="button" class="btn btn-primary btn-block" data-action="pwa-install" style="margin-top:10px">＋ 홈 화면에 추가</button>' +
+        '<div class="hint" style="margin-top:6px">설치 창이 안 뜨면 브라우저 메뉴의 <b>홈 화면에 추가</b>를 써 주세요.</div>';
+    }
+    var t = pwaSteps(env);
+    return '<div class="hint">' + t.intro + '</div>' +
+      (t.steps.length ? '<ol class="pwa-steps">' + t.steps.map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>' : '') +
+      t.cta;
+  }
+  function pwaInstallCardHtml(){
+    return '<div class="sync-card" id="pwaCard" style="word-break:keep-all">' +
+      '<div class="sc-h"><div class="sc-t">📲 홈 화면에 추가<span class="sc-s">앱처럼 열기</span></div></div>' +
+      '<div id="pwaCardBody">' + pwaCardBody() + '</div></div>';
+  }
+  function pwaBarHidden(){
+    try { return localStorage.getItem(PWA_BAR_KEY) === '1'; } catch (e) { return false; }
+  }
+  function renderPwaBar(){
+    var bar = document.getElementById('pwaBar');
+    if (!bar) return;
+    var show = !!pwaState().deferred && !pwaStandalone() && !pwaBarHidden();
+    if (!show) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span class="pb-ico" aria-hidden="true">📲</span>' +
+      '<span class="pb-t">홈 화면에 추가하면 앱처럼 바로 열려요.</span>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-action="pwa-install">추가</button>' +
+      '<button type="button" class="pb-x" data-action="pwa-bar-close" aria-label="설치 안내 닫기">✕</button>';
+    bar.hidden = false;
+  }
+  function pwaRefreshUi(){
+    renderPwaBar();
+    if (state.modal && state.modal.type === 'settings') renderModal();
+  }
+  function pwaInstallNow(){
+    var s = pwaState();
+    if (!s.deferred) {
+      toast('브라우저 메뉴에서 홈 화면에 추가를 눌러 주세요');
+      pwaRefreshUi();
+      return;
+    }
+    var ev = s.deferred;
+    s.deferred = null;
+    try { ev.prompt(); } catch (e) {}
+    if (ev.userChoice && ev.userChoice.then) {
+      ev.userChoice.then(function(res){
+        if (res && res.outcome === 'accepted') { s.installed = true; toast('홈 화면에 추가했어요'); }
+        else toast('설치를 취소했어요. 브라우저 메뉴에서 언제든 추가할 수 있어요');
+        pwaRefreshUi();
+      }).catch(function(){ pwaRefreshUi(); });
+    } else {
+      pwaRefreshUi();
+    }
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
@@ -6944,6 +7105,7 @@ function cardAlertBodyTemplate(token){
         '<button class="btn btn-soft btn-block" type="button" style="margin-top:11px" data-action="open-items">🏷️ 항목 설정 열기</button>' +
       '</div>' +
       startTabCardHtml() +
+      pwaInstallCardHtml() +
       syncCardHtml() +
       widgetStyleCardHtml() +
       webVersionCardHtml() +
@@ -7947,6 +8109,12 @@ function cardAlertBodyTemplate(token){
       }
 
       case 'open-settings': openModal('settings'); renderSyncUI(); loadCardAlertToken(); break;
+      case 'pwa-install': pwaInstallNow(); break;
+      case 'pwa-open-browser': pwaOpenInChrome(); break;
+      case 'pwa-bar-close':
+        try { localStorage.setItem(PWA_BAR_KEY, '1'); } catch (e) {}
+        renderPwaBar();
+        break;
       case 'native-settings': try { LedgerAndroid.openAppSettings(); } catch (e) {} break;
       case 'native-widget-settings':
         try {
@@ -8456,6 +8624,11 @@ function cardAlertBodyTemplate(token){
     if (!state.storageOk) toast('이 브라우저에서는 저장이 안 될 수 있어요');
     fetchQuotes();
   }
+
+  /* 홈 화면에 추가 — 이벤트가 늦게 와도 안내 줄·설정 카드를 바로 다시 그린다 */
+  window.addEventListener('pwa-available', pwaRefreshUi);
+  window.addEventListener('pwa-installed', pwaRefreshUi);
+  renderPwaBar();
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
