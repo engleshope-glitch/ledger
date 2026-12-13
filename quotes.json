@@ -1,42 +1,42 @@
 {
-  "updatedAt": "2026-12-11T12:04:56+09:00",
-  "usdKrw": 1334.8,
+  "updatedAt": "2026-12-14T06:33:53+09:00",
+  "usdKrw": 1327.5,
   "quotes": {
     "005930": {
-      "price": 176500,
+      "price": 179500,
       "currency": "KRW",
       "name": "삼성전자",
-      "changeRate": -5.56
+      "changeRate": -3.96
     },
     "458730": {
-      "price": 14580,
+      "price": 14520,
       "currency": "KRW",
       "name": "TIGER 미국배당다우존스",
-      "changeRate": -0.98
+      "changeRate": -1.39
     },
     "SCHD": {
-      "price": 34.35,
+      "price": 34.02,
       "currency": "USD",
       "name": "Schwab US Dividend Equity ETF",
-      "changeRate": -2.36
+      "changeRate": -0.96
     },
     "161510": {
-      "price": 21860,
+      "price": 21720,
       "currency": "KRW",
       "name": "PLUS 고배당주",
-      "changeRate": -2.5
+      "changeRate": -3.12
     },
     "458760": {
-      "price": 10555,
+      "price": 10490,
       "currency": "KRW",
       "name": "TIGER 미국배당다우존스타겟커버드콜2호",
-      "changeRate": -0.8
+      "changeRate": -1.41
     },
     "483280": {
-      "price": 8765,
+      "price": 8725,
       "currency": "KRW",
       "name": "KODEX 미국AI테크TOP10타겟커버드콜",
-      "changeRate": -2.34
+      "changeRate": -2.79
     }
   }
 }
