@@ -255,6 +255,12 @@ h1,h2,h3,p{margin:0}
 .cal-mode-bar{display:flex;justify-content:flex-end;margin:0 0 10px}
 .cal-mode-bar .seg{padding:2px;border-radius:11px;gap:2px}
 .cal-mode-bar .seg button{flex:none;padding:6px 13px;border-radius:9px;font-size:11.5px}
+/* 달력 필터 — 분류·결제수단·유형 세 칸이 한 줄에 들어가고, 좁은 화면에서는 자연스럽게 다음 줄로 넘긴다 */
+.cal-filters{margin:0 0 10px;flex-wrap:wrap}
+.cal-filters .cal-f{width:0;flex:1 1 0;min-width:0;max-width:none;font-size:11px;padding:0 6px}
+.cal-filters-more{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 10px}
+.cal-filters-more .cal-fstate{font-size:11px;font-weight:700;color:var(--accent-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-filters-more .chip{flex:none;height:30px;min-height:0;padding:0 10px;border-radius:999px;font-size:11px}
 .cal-cell.is-out{background:transparent;border-color:transparent;pointer-events:none}
 .cal-cell.is-out .cd{opacity:.45;font-size:10.5px;font-weight:600}
 .cal-cell.is-out.sun .cd,.cal-cell.is-out.sat .cd{color:var(--muted)}
@@ -1003,7 +1009,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.35';
+var APP_VERSION = '2.36';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -3922,6 +3928,9 @@ function cardAlertBodyTemplate(token){
     calCycle: cycleKeyForDate(new Date()),
     calMode: 'cycle',
     calDay: ymd(new Date()),
+    /* 달력 필터 — 분류 · 결제수단 · 유형(지출/수입/구독/고정지출/할부)로 그 날 내역을 걸러 본다.
+       모두 빈 값이면 예전과 똑같이 모든 내역을 보여 준다. */
+    calFilter: { category:'', method:'', kind:'' },
     editingEntry: null,
     payMode: 'single',
     instMonths: 3,
@@ -6231,17 +6240,141 @@ function cardAlertBodyTemplate(token){
     renderCalendar();
   }
 
+  /* ---------- 달력 필터 (분류 · 결제수단 · 유형) ----------
+     달력 칸의 하루 금액과, 날짜를 눌렀을 때 나오는 그날 내역을 같은 조건으로 걸러 본다.
+     고정지출·구독·할부 회차까지 함께 걸러지고, 조건이 모두 비어 있으면 예전과 똑같이 모든 내역을 보여 준다. */
+  var CAL_KINDS = [
+    ['', '유형 전체'], ['expense', '지출'], ['income', '수입'], ['transfer', '이체'],
+    ['sub', '구독'], ['fixed', '고정지출'], ['installment', '할부']
+  ];
+  function calFilterNow(){
+    var f = state.calFilter || {};
+    return { category: f.category || '', method: f.method || '', kind: f.kind || '' };
+  }
+  function calFilterOn(f){ return !!(f && (f.category || f.method || f.kind)); }
+  function calKindLabel(kind){
+    for (var i = 0; i < CAL_KINDS.length; i++) if (CAL_KINDS[i][0] === (kind || '')) return CAL_KINDS[i][1];
+    return '유형 전체';
+  }
+  /* 분류 목록 — 지출 분류를 먼저, 그다음 수입 분류. 내역에만 쓰인 분류가 있으면 뒤에 붙인다. */
+  function calCategoryOptions(){
+    var out = [], seen = {};
+    function add(k){
+      k = String(k == null ? '' : k);
+      if (!k || seen[k]) return;
+      seen[k] = true; out.push(k);
+    }
+    catList(meta(), 'expense').forEach(function(c){ add(c.key); });
+    catList(meta(), 'income').forEach(function(c){ add(c.key); });
+    ((state.data && state.data.entries) || []).forEach(function(e){ add(e && e.category); });
+    ((state.data && state.data.fixed) || []).forEach(function(f){ add(f && f.category); });
+    ((state.data && state.data.installments) || []).forEach(function(i){ add(i && i.category); });
+    return out.map(function(k){
+      var info = catInfo(meta(), k, 'expense');
+      return { key: k, icon: info.icon || '' };
+    });
+  }
+  /* 결제수단 목록 — 설정의 결제수단 + 정기 결제·내역에만 쓰인 결제수단 */
+  function calMethodOptions(){
+    var out = [], seen = {};
+    function add(m){
+      m = String(m == null ? '' : m);
+      if (!m || seen[m]) return;
+      seen[m] = true; out.push(m);
+    }
+    meta().methods.forEach(add);
+    ((state.data && state.data.entries) || []).forEach(function(e){ if (e && e.type !== 'transfer') add(e.method); });
+    ((state.data && state.data.fixed) || []).forEach(function(f){ add(f && f.method); });
+    ((state.data && state.data.subs) || []).forEach(function(s){ add(s && s.method); });
+    ((state.data && state.data.installments) || []).forEach(function(i){ add(i && i.method); });
+    return out;
+  }
+  /* 이 기간의 거래를 필터에 맞게 — 유형이 정기 결제(구독·고정·할부)면 거래는 비워진다 */
+  function calFilterEntries(list, f){
+    if (!calFilterOn(f)) return list;
+    var kind = f.kind;
+    if (kind === 'sub' || kind === 'fixed' || kind === 'installment') return [];
+    return (list || []).filter(function(e){
+      if (!e) return false;
+      if (f.method && (e.method || '기타') !== f.method) return false;
+      if (f.category && (e.category || '') !== f.category) return false;
+      if (!kind) return true;
+      if (kind === 'expense') return e.type === 'expense' && !isInstEntry(e);  /* 할부 원금은 지출 합계에 안 들어간다 */
+      if (kind === 'income') return e.type === 'income';
+      if (kind === 'transfer') return e.type === 'transfer';
+      return true;
+    });
+  }
+  /* 이 기간의 정기 결제(고정지출·구독·할부 회차)를 필터에 맞게 — 유형이 수입·이체면 비운다 */
+  function calFilterExtras(byDay, f){
+    if (!calFilterOn(f)) return byDay;
+    if (f.kind === 'income' || f.kind === 'transfer') return {};
+    var out = {};
+    Object.keys(byDay || {}).forEach(function(day){
+      var g = byDay[day] || {};
+      var items = (g.items || []).filter(function(it){
+        var cat = it.kind === 'sub' ? '구독' : (it.category || '');
+        if (f.category && cat !== f.category) return false;
+        if (f.method && (it.method || '기타') !== f.method) return false;
+        if (f.kind && f.kind !== 'expense' && it.kind !== f.kind) return false;
+        return true;
+      });
+      if (!items.length) return;
+      var t = { fixed:0, sub:0, installment:0, total:0, count:0, items: items };
+      items.forEach(function(it){ t[it.kind] += it.amount; t.total += it.amount; t.count++; });
+      out[day] = t;
+    });
+    return out;
+  }
+  /* 달력 위 필터 줄 — 세 칸(분류·결제수단·유형)과, 걸린 게 있을 때만 나오는 전체 보기 버튼 */
+  function calFilterBar(f){
+    var cats = calCategoryOptions();
+    var catHtml = '<select class="fsel cal-f" id="calFilterCategory" aria-label="달력 분류 필터">' +
+      '<option value="">분류 전체</option>' +
+      cats.map(function(c){
+        return '<option value="' + esc(c.key) + '"' + (c.key === f.category ? ' selected' : '') + '>' +
+          (c.icon ? c.icon + ' ' : '') + esc(c.key) + '</option>';
+      }).join('') + '</select>';
+    var methods = calMethodOptions();
+    var methodHtml = '<select class="fsel cal-f" id="calFilterMethod" aria-label="달력 결제수단 필터">' +
+      '<option value="">결제수단 전체</option>' +
+      methods.map(function(m){
+        return '<option value="' + esc(m) + '"' + (m === f.method ? ' selected' : '') + '>' + esc(m) + '</option>';
+      }).join('') + '</select>';
+    var kindHtml = '<select class="fsel cal-f" id="calFilterKind" aria-label="달력 유형 필터">' +
+      CAL_KINDS.map(function(k){
+        return '<option value="' + esc(k[0]) + '"' + (k[0] === f.kind ? ' selected' : '') + '>' + esc(k[1]) + '</option>';
+      }).join('') + '</select>';
+    var row = '<div class="filters cal-filters">' + catHtml + methodHtml + kindHtml + '</div>';
+    if (!calFilterOn(f)) return row;
+    /* 걸린 조건을 말로 한 번 더 보여 주고, 한 번에 지우는 버튼을 둔다 */
+    var bits = [];
+    if (f.category) bits.push(f.category);
+    if (f.method) bits.push(f.method);
+    if (f.kind) bits.push(calKindLabel(f.kind).replace(' 전체', ''));
+    return row +
+      '<div class="cal-filters-more">' +
+        '<span class="cal-fstate">' + esc(bits.join(' · ')) + '만 보는 중</span>' +
+        '<button type="button" class="chip on" data-action="cal-filter-reset" aria-label="달력 필터 지우기">전체 보기 ✕</button>' +
+      '</div>';
+  }
+
   function renderCalendar(){
     var card = document.getElementById('calCard');
     if (!card) return;
     var mode = calModeNow();
     var g = mode === 'cycle' ? calCycleGrid(calCycleKeyNow()) : calGrid(state.calMonth);
+    var cf = calFilterNow();
+    var cfOn = calFilterOn(cf);
     var entries = mode === 'cycle' ? entriesInCycle(state.data, calCycleKeyNow()) : entriesInMonth(state.data, state.calMonth);
+    /* 달력 필터 — 걸러진 거래·정기 결제로 하루 금액·머리 합계·날짜별 목록을 모두 다시 계산한다 */
+    entries = calFilterEntries(entries, cf);
     var totals = dayTotals(entries);
     var mt = monthTotals(entries);
     var todayKey = ymd(today());
     /* 결제일이 오늘 이하인 고정지출·구독·할부 회차만 달력에 올린다(미래 결제일은 그날이 되면 표시) */
     var extras = mode === 'cycle' ? calCycleExtraByDay(state.data, calCycleKeyNow(), todayKey) : calExtraByDay(state.data, state.calMonth, todayKey);
+    extras = calFilterExtras(extras, cf);
     var exSum = calExtraSum(extras);
     var periodExpense = mt.expense + exSum.total;
     var periodNet = mt.income - periodExpense;
@@ -6350,12 +6483,15 @@ function cardAlertBodyTemplate(token){
         '<div class="cal-day-h"><span>' + (dd ? fmtFullDate(dd) : esc(state.calDay)) + ' 내역</span>' +
           '<span class="nums">' + (bits.join(' · ') || (dayList.length ? dayList.length + '건' : '')) + '</span></div>' +
         (rows ? '<div class="list">' + rows + '</div>'
-              : '<div class="cal-hint">이 날은 기록이 없어요</div>') +
+              : '<div class="cal-hint">' + (cfOn ? '이 날은 고른 조건에 맞는 기록이 없어요' : '이 날은 기록이 없어요') + '</div>') +
         '<button class="btn btn-soft btn-block" type="button" data-action="cal-add">＋ 이 날짜로 기록 추가</button>' +
       '</div>';
     }
 
-    card.innerHTML = calModeBar(mode) + head + dow + '<div class="cal-grid">' + cells + '</div>' + sum + dayHtml;
+    var cfEmpty = cfOn && !entries.length && !(exSum && exSum.count)
+      ? '<div class="cal-hint" style="margin-top:8px">이 조건에 맞는 내역이 이 기간에 없어요 · 위에서 필터를 바꾸거나 <b>전체 보기 ✕</b> 를 누르세요</div>'
+      : '';
+    card.innerHTML = calModeBar(mode) + head + calFilterBar(cf) + dow + '<div class="cal-grid">' + cells + '</div>' + sum + cfEmpty + dayHtml;
   }
 
   function renderEntryView(){
@@ -8175,6 +8311,11 @@ function cardAlertBodyTemplate(token){
         renderCalendar();
         break;
       case 'cal-day': state.calDay = el.getAttribute('data-ymd') || ''; renderCalendar(); break;
+      case 'cal-filter-reset':
+        state.calFilter = { category:'', method:'', kind:'' };
+        keepScroll(function(){ renderCalendar(); });
+        toast('달력 필터를 지웠어요 · 모든 내역을 보는 중');
+        break;
       case 'cal-fixed': openModal('fixed', id); break;
       case 'cal-sub': openModal('sub', id); break;
       case 'cal-inst': openModal('inst', id); break;
@@ -8818,6 +8959,17 @@ function cardAlertBodyTemplate(token){
         var pv = purchaseKey(ev.target.value);
         state.entryFilter = pv ? { mode:'purchase', method:'', purchase:pv } : { mode:'all', method:'' };
         renderEntriesKeepScroll();
+        return;
+      }
+      if (ev.target.id === 'calFilterCategory' || ev.target.id === 'calFilterMethod' || ev.target.id === 'calFilterKind') {
+        /* 달력 필터 — 고르면 달력 칸 금액과 날짜별 내역이 바로 걸러진다(스크롤 자리 유지) */
+        var cf = state.calFilter || { category:'', method:'', kind:'' };
+        var cv = ev.target.value || '';
+        if (ev.target.id === 'calFilterCategory') cf.category = cv;
+        else if (ev.target.id === 'calFilterMethod') cf.method = cv;
+        else cf.kind = cv;
+        state.calFilter = cf;
+        keepScroll(function(){ renderCalendar(); });
         return;
       }
       if (ev.target.id === 'filterMethod') {
