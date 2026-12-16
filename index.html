@@ -207,7 +207,10 @@ h1,h2,h3,p{margin:0}
 .date-head .dh-sum{font-size:11px;font-weight:600}
 
 /* 내역 보기 전환 (목록 | 달력) */
-.viewbar{background:var(--card);border-radius:18px;padding:5px;box-shadow:var(--shadow);border:1px solid var(--card-line)}
+.viewbar{background:var(--card);border-radius:18px;padding:5px;box-shadow:var(--shadow);border:1px solid var(--card-line);display:flex;align-items:center;gap:6px}
+.viewbar .seg{flex:1}
+.quick-add{flex:none;height:38px;padding:0 14px;border-radius:14px;border:none;background:var(--accent);color:#fff;font-size:13px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.quick-add:active{background:var(--accent-2)}
 .viewbar .seg button{padding:10px 6px}
 
 /* 달력(월간) */
@@ -870,6 +873,10 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
     <span><span class="short">내역</span><span class="long">내역</span></span>
   </button>
+  <button data-tab="input">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+    <span><span class="short">기록</span><span class="long">기록</span></span>
+  </button>
   <button data-tab="fixed">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9.5 8h5M9.5 12h5"/></svg>
     <span><span class="short">고정</span><span class="long">고정지출</span></span>
@@ -899,10 +906,48 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
           <button type="button" class="on" data-entry-view="list" aria-pressed="true">목록</button>
           <button type="button" data-entry-view="calendar" aria-pressed="false">달력</button>
         </div>
+        <!-- v2.38 — 내역·달력 화면에서 바로 적을 수 있는 빠른 기록 시트(id 248) -->
+        <button class="quick-add" type="button" data-action="quick-entry" aria-label="빠른 기록 열기">＋ 기록</button>
       </div>
 
       <div class="card" id="calCard" hidden></div>
 
+
+      <div class="card" id="listCard">
+        <div class="card-h">
+          <h2>내역</h2>
+          <span class="sub" id="entriesSub"></span>
+        </div>
+        <div class="filters" style="margin-bottom:8px">
+          <button class="chip" data-action="filter-all" id="fChipAll">전체</button>
+          <button class="chip" data-action="filter-quick" id="fChipDate">💕 데이트</button>
+          <button class="pickbtn" data-action="quick-pick" id="fChipQuickCfg" aria-haspopup="dialog" aria-label="빠른 필터 분류 바꾸기" title="빠른 필터 분류 바꾸기">분류 변경 <span class="pb-ar">▾</span></button>
+          <button class="chip" data-action="filter-transfer" id="fChipTransfer">⇄ 이체만</button>
+          <button class="chip" data-action="filter-all" id="fChipCat" hidden>분류</button>
+          <select class="fsel" id="filterMethod" aria-label="결제수단 필터"></select>
+          <select class="fsel" id="filterPurchase" aria-label="구매 성격 필터">
+            <option value="">구매 성격 전체</option>
+            <option value="need">꼭 필요한 구매</option>
+            <option value="impulse">충동구매</option>
+          </select>
+        </div>
+        <div class="entry-search">
+          <input class="input" id="entrySearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="🔍 메모·분류·결제수단·금액으로 찾기" aria-label="내역 검색">
+          <button class="es-clear" type="button" id="entrySearchClear" data-action="entry-search-clear" aria-label="검색어 지우기" hidden>✕</button>
+        </div>
+        <div id="entryList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- v2.38 — 기록 입력 전용 탭. 내역 탭은 조회·검색·필터만 한다(입칸이 목록을 가리지 않게 분리). -->
+  <section class="view" data-view="input">
+    <div class="stack">
+      <div class="card input-lead" id="inputLead">
+        <div class="card-h" style="margin-bottom:4px"><h2>＋ 기록</h2><span class="sub" id="inputLeadSub">지출 · 수입 · 이체</span></div>
+        <div class="hint">여기서 적고 저장하면 <b>내역 탭</b>에서 조회·검색합니다. 저장한 기록은 내역 탭 줄을 눌러 고치거나 지울 수 있어요.<br>내역·달력 화면의 <b>＋ 기록</b> 단추나 달력의 <b>이 날짜로 기록 추가</b>로도 바로 적을 수 있어요.</div>
+      </div>
+      <div id="inputFormHost">
       <form class="card stack-sm entry-form" id="entryForm" autocomplete="off" novalidate>
         <div class="card-h">
           <h2 id="entryFormTitle">빠른 기록</h2>
@@ -982,30 +1027,6 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
           <button class="btn" type="button" id="entryCancel" hidden style="flex:none;width:auto">취소</button>
         </div>
       </form>
-
-      <div class="card" id="listCard">
-        <div class="card-h">
-          <h2>내역</h2>
-          <span class="sub" id="entriesSub"></span>
-        </div>
-        <div class="filters" style="margin-bottom:8px">
-          <button class="chip" data-action="filter-all" id="fChipAll">전체</button>
-          <button class="chip" data-action="filter-quick" id="fChipDate">💕 데이트</button>
-          <button class="pickbtn" data-action="quick-pick" id="fChipQuickCfg" aria-haspopup="dialog" aria-label="빠른 필터 분류 바꾸기" title="빠른 필터 분류 바꾸기">분류 변경 <span class="pb-ar">▾</span></button>
-          <button class="chip" data-action="filter-transfer" id="fChipTransfer">⇄ 이체만</button>
-          <button class="chip" data-action="filter-all" id="fChipCat" hidden>분류</button>
-          <select class="fsel" id="filterMethod" aria-label="결제수단 필터"></select>
-          <select class="fsel" id="filterPurchase" aria-label="구매 성격 필터">
-            <option value="">구매 성격 전체</option>
-            <option value="need">꼭 필요한 구매</option>
-            <option value="impulse">충동구매</option>
-          </select>
-        </div>
-        <div class="entry-search">
-          <input class="input" id="entrySearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="🔍 메모·분류·결제수단·금액으로 찾기" aria-label="내역 검색">
-          <button class="es-clear" type="button" id="entrySearchClear" data-action="entry-search-clear" aria-label="검색어 지우기" hidden>✕</button>
-        </div>
-        <div id="entryList"></div>
       </div>
     </div>
   </section>
@@ -1034,7 +1055,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.37';
+var APP_VERSION = '2.38';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1729,6 +1750,7 @@ function defaultMeta(){
 var START_TABS = [
   { key:'summary', label:'결산',   icon:'📊' },
   { key:'entries', label:'내역',   icon:'🧾' },
+  { key:'input',   label:'기록',   icon:'＋' },   /* v2.38 — 기록 입력 전용 탭 */
   { key:'fixed',   label:'고정',   icon:'📌' },
   { key:'subs',    label:'구독',   icon:'🔁' },
   { key:'inst',    label:'할부',   icon:'💳' }
@@ -1759,9 +1781,9 @@ function launchRoute(m){
   var search = '';
   try { hash = String(location.hash || '').replace(/^#/, ''); } catch (e0) { hash = ''; }
   try { search = String(location.search || ''); } catch (e1) { search = ''; }
-  /* ① 위젯 진입 — 앱이 ?quick=1 로 열거나 #quick-entry 로 열면 설정을 무시하고 내역 › 빠른 기록 */
+  /* ① 위젯 진입 — 앱이 ?quick=1 로 열거나 #quick-entry 로 열면 설정을 무시하고 기록 탭(입력 전용)으로 */
   if (/(?:^|[?&])quick=(?:1|true)(?:&|$)/.test(search) || hash === 'quick-entry' || hash === 'quick'){
-    return { tab:'entries', quick:true };
+    return { tab:'input', quick:true };
   }
   /* ② 명시적 탭 딥링크 — #tab=summary 또는 #summary */
   var hashTab = /(?:^|[&])tab=([a-z]+)/.exec(hash);
@@ -4578,6 +4600,7 @@ function cardAlertBodyTemplate(token){
     var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
     if (!p.ok){ toast('자동 입력하지 않는 알림이에요 · ' + (p.reason || '알 수 없는 알림')); return; }
     if (state.editingEntry) resetEntryForm(true);
+    setTab('input');   /* v2.38 — 붙여넣기로 채운 칸은 기록 탭에 있다 */
     state.entryType = 'expense';
     state.entryCategory = p.category;
     state.payMode = p.installmentMonths ? 'installment' : 'single';
@@ -6278,7 +6301,10 @@ function cardAlertBodyTemplate(token){
     }
     persist();
     state.cycle = cycleKeyForDate(dateFromYmd(date));
+    var fromQuickSheet = !!(state.modal && state.modal.type === 'quickEntry');
     resetEntryForm(true);
+    /* 빠른 기록 시트에서 저장했으면 시트를 닫아(폼은 기록 탭으로 돌아간다) 내역 목록을 바로 보여 준다 */
+    if (fromQuickSheet) closeModal();
     renderAll();
   }
 
@@ -6840,7 +6866,7 @@ function cardAlertBodyTemplate(token){
     if (!list.length && !recRows.length) {
       host.innerHTML = '<div class="empty"><div class="e-ico">🧾</div><div class="e-t">' +
         (searchQ ? '검색 결과가 없어요' : (state.entryFilter.mode === 'all' ? '이 결산 기간 내역이 없어요' : '조건에 맞는 내역이 없어요')) + '</div>' +
-        '<div class="e-s">' + (searchQ ? '다른 말로 찾거나 검색어를 지워 보세요.' : '위 입력칸에서 바로 추가할 수 있습니다.') + '</div></div>';
+        '<div class="e-s">' + (searchQ ? '다른 말로 찾거나 검색어를 지워 보세요.' : '기록 탭에서 새 내역을 적을 수 있습니다.') + '</div></div>';
       return;
     }
 
@@ -7847,6 +7873,9 @@ function cardAlertBodyTemplate(token){
 
   function renderModal(){
     var root = document.getElementById('modalRoot');
+    /* 시트 안에 있던 입력 폼을 먼저 기록 탭 제자리로 돌려놓는다 —
+       이렇게 해야 모달을 다시 그려도 폼(과 그 안의 값)이 사라지지 않는다. */
+    unmountQuickEntryForm();
     if (!state.modal) {
       root.innerHTML = '';
       document.body.classList.remove('no-scroll');
@@ -7896,9 +7925,14 @@ function cardAlertBodyTemplate(token){
       html = modalShell('내역 빠른 필터', quickPickSheet());
     } else if (m.type === 'sumCatPick') {
       html = modalShell('분류별 보기', sumCatPickSheet());
+    } else if (m.type === 'quickEntry') {
+      /* v2.38 — 기록 탭과 같은 입력 폼(#entryForm)을 시트로 잠깐 옮겨 담는다(폼은 하나). */
+      html = modalShell('빠른 기록', '<div id="quickEntryHost"></div>' +
+        '<div class="hint" style="margin-top:12px">저장하면 <b>내역 탭</b>에 바로 들어갑니다. 금액은 계산식(<b>＋ − × ÷</b>)도 됩니다.</div>');
     }
     root.innerHTML = html;
     document.body.classList.add('no-scroll');
+    if (m.type === 'quickEntry') mountQuickEntryForm();
     var form = document.getElementById('sheetForm');
     if (form) form.addEventListener('submit', onModalSubmit);
     if (m.type === 'inst') updateInstHelper();
@@ -7907,6 +7941,39 @@ function cardAlertBodyTemplate(token){
 
   /* 모달을 열면 지금 열려 있던 모달을 스택에 쌓아 둔다.
      하위 시트(항목 설정 · 카드 설정 …)를 ✕·뒤로가기로 닫으면 그 아래 모달로 한 단계씩 돌아온다. */
+  /* ---------- 빠른 기록 시트 (v2.38) ----------
+     입력 폼은 하나만 두고, 시트를 열 때 기록 탭에서 시트로 옮겨 담았다가 닫으면 되돌린다.
+     폼 안의 값·포커스·이벤트(submitEntry)는 요소를 옮겨도 그대로 살아 있다. */
+  function mountQuickEntryForm(){
+    var host = document.getElementById('quickEntryHost');
+    var form = document.getElementById('entryForm');
+    if (!host || !form || host.contains(form)) return;
+    host.appendChild(form);
+    /* 금액칸에 바로 쓸 수 있게 — 시트가 올라온 뒤에 포커스를 준다 */
+    function focusAmount(){
+      var el = document.getElementById('entryAmount');
+      if (!el) return;
+      try { el.focus({ preventScroll:true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+    }
+    mountQuickEntryForm.frame && clearTimeout(mountQuickEntryForm.frame);
+    mountQuickEntryForm.frame = setTimeout(focusAmount, 60);
+  }
+  function unmountQuickEntryForm(){
+    var form = document.getElementById('entryForm');
+    var host = document.getElementById('inputFormHost');
+    if (!form || !host || host.contains(form)) return;
+    host.appendChild(form);
+  }
+  /* 내역·달력에서 바로 기록 — 날짜를 넘기면 그 날짜로 채워 연다 */
+  function openQuickEntrySheet(dateYmd){
+    if (state.editingEntry) resetEntryForm(true);
+    var d = dateYmd && dateFromYmd(dateYmd) ? dateYmd : ymd(today());
+    var dateEl = document.getElementById('entryDate');
+    if (dateEl) dateEl.value = d;
+    openModal('quickEntry');
+  }
+  window.__openQuickEntrySheet = openQuickEntrySheet;
+
   function openModal(type, id, extra){
     var prev = state.modal;
     if (!prev) state.scrollLockY = scrollTargetNow();
@@ -7971,10 +8038,8 @@ function cardAlertBodyTemplate(token){
       try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
       $$('details[open]').forEach(function(d){ d.removeAttribute('open'); });
       $$('select').forEach(function(s){ try { s.blur(); } catch (e1) {} });
-      /* 3) 내역 탭 › 목록 보기 로 전환 */
-      state.tab = 'entries';
-      if (state.entryView !== 'list') setEntryView('list');
-      setTab('entries');
+      /* 3) 기록 탭(입력 전용)으로 전환 — v2.38 에서 내역 탭과 분리 */
+      setTab('input');
       try { window.scrollTo(0, 0); } catch (e2) {}
       /* 4) 빠른 기록 입력칸으로 스크롤·포커스 (부드러운 스크롤에 밀리지 않게 한 번 더) */
       var form = document.getElementById('entryForm');
@@ -8540,16 +8605,12 @@ function cardAlertBodyTemplate(token){
       case 'cal-inst': openModal('inst', id); break;
       case 'cal-add': {
         if (!state.calDay) break;
-        if (state.editingEntry) resetEntryForm(true);
-        document.getElementById('entryDate').value = state.calDay;
-        var formEl = document.getElementById('entryForm');
-        if (formEl && formEl.scrollIntoView) formEl.scrollIntoView({ behavior:'smooth', block:'start' });
-        var amtEl = document.getElementById('entryAmount');
-        if (amtEl && amtEl.focus) { try { amtEl.focus(); } catch (e) {} }
         var dd = dateFromYmd(state.calDay);
+        openQuickEntrySheet(state.calDay);   /* v2.38 — 달력에서 바로 적는다(id 248) */
         toast((dd ? fmtDateShort(dd) : state.calDay) + ' 날짜로 기록할게요');
         break;
       }
+      case 'quick-entry': openQuickEntrySheet(); break;
       case 'sumview': state.sumView = el.getAttribute('data-view-name'); state.openWeek = null; renderSummary(); break;
       case 'year-prev': state.year = (Math.round(Number(state.year) || 0) || today().getFullYear()) - 1; renderSummary(); break;
       case 'year-next': state.year = (Math.round(Number(state.year) || 0) || today().getFullYear()) + 1; renderSummary(); break;
@@ -9290,7 +9351,7 @@ function cardAlertBodyTemplate(token){
       state.calMode = savedCalMode === 'month' ? 'month' : 'cycle';
     }
     /* v2.25 — 앱을 새로 열면 설정 › 시작 화면에 저장된 탭으로 시작한다(기본은 예전과 같은 내역).
-       위젯(＋ 빠른 기록)·명시적 딥링크로 들어오면 그 설정과 상관없이 내역 › 빠른 기록으로 간다. */
+       위젯(＋ 빠른 기록)·명시적 딥링크로 들어오면 그 설정과 상관없이 기록 탭으로 간다(v2.38). */
     var launch = launchRoute(state.data && state.data.meta);
     state.tab = launch.tab;
     state.entryView = 'list';
@@ -9305,7 +9366,7 @@ function cardAlertBodyTemplate(token){
     renderAll();
     setTab(state.tab);
     renderSyncUI();
-    /* 위젯 진입 — 첫 화면부터 설정을 무시하고 내역 › 빠른 기록으로. 주소의 표시는 한 번 치운다
+    /* 위젯 진입 — 첫 화면부터 설정을 무시하고 기록 탭으로. 주소의 표시는 한 번 치운다
        (새로고침·재진입 때 같은 빠른 기록 플래그가 다시 걸리지 않게) */
     if (launch.quick){
       try { if (history && history.replaceState) history.replaceState(null, '', location.pathname); } catch (e0) {}
