@@ -815,6 +815,27 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
   .entry-form .btn-row .btn{height:42px}
   .viewbar .seg button{padding:7px 6px}
 }
+/* ===== v2.37 — 💰 예산 진행률 카드 · 내역 검색 · CSV 내보내기 ===== */
+.budget-card .bc-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.budget-card .bc-pct{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.budget-card .bc-pct small{font-size:13px;font-weight:700;color:var(--muted);margin-left:2px}
+.budget-bar{height:10px;border-radius:999px;background:var(--card-2);overflow:hidden;margin:11px 0 9px}
+.budget-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--pos),#37D0A7);transition:width .25s}
+.budget-card.warn .budget-bar i{background:linear-gradient(90deg,#F5A524,#FFC65C)}
+.budget-card.warn .bc-pct{color:var(--warn-fg)}
+.budget-card.over .budget-bar i{background:linear-gradient(90deg,var(--neg),#FF8A92)}
+.budget-card.over .bc-pct{color:var(--neg)}
+.budget-rows{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--sub);font-weight:600}
+.budget-rows b{color:var(--text);font-weight:800}
+.budget-daily{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--card-3);font-size:13px;font-weight:700;color:var(--sub)}
+.budget-daily b{color:var(--text);font-size:15px;font-weight:800}
+.budget-daily.is-over{background:var(--warn-bg);color:var(--warn-fg)}
+.budget-daily.is-over b{color:var(--warn-fg)}
+.budget-pace{margin-top:6px;font-size:12px;color:var(--muted);font-weight:600}
+.entry-search{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.entry-search .input{height:36px;border-radius:999px;background:var(--card-2);border:none;font-size:13px;padding:0 12px;min-width:0;flex:1}
+.entry-search .input::placeholder{color:var(--muted);font-weight:600}
+.entry-search .es-clear{flex:none;width:30px;height:30px;border-radius:999px;border:none;background:var(--card-2);color:var(--sub);font-size:13px;font-weight:800;line-height:1}
 </style>
 </head>
 <body>
@@ -980,6 +1001,10 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
             <option value="impulse">충동구매</option>
           </select>
         </div>
+        <div class="entry-search">
+          <input class="input" id="entrySearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="🔍 메모·분류·결제수단·금액으로 찾기" aria-label="내역 검색">
+          <button class="es-clear" type="button" id="entrySearchClear" data-action="entry-search-clear" aria-label="검색어 지우기" hidden>✕</button>
+        </div>
         <div id="entryList"></div>
       </div>
     </div>
@@ -1009,7 +1034,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.36';
+var APP_VERSION = '2.37';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1206,6 +1231,124 @@ function moneyInputError(v){
   var s = String(v == null ? '' : v);
   return moneyExprHasOp(s) && evalMoneyExpr(s) === null;
 }
+
+/* ===== @test-pure:start — 화면·저장소를 건드리지 않는 순수 계산 =====
+   예산 진행률·검색·CSV는 숫자와 글자만 받아 결과를 돌려준다.
+   `tools/test-web-logic.mjs`가 이 구간만 그대로 읽어 Node에서 검사한다(중복 구현 없음). */
+
+/* 예산 계획 — 이번 결산 기간 예산에서 남은 돈을 남은 날로 나눈 하루 권장 지출까지.
+   budget 이 0 이하면 예산 미설정(null). spent 는 결산 기간 총 지출(고정·구독·할부 포함).
+   daysLeft 는 오늘을 포함한 남은 날, daysTotal 은 결산 기간 전체 일수. */
+function budgetPlan(spent, budget, daysLeft, daysTotal){
+  var b = Math.round(Number(budget) || 0);
+  if (!(b > 0)) return null;
+  var s = Math.max(0, Math.round(Number(spent) || 0));
+  var total = Math.max(1, Math.round(Number(daysTotal) || 0));
+  var left = Math.round(Number(daysLeft) || 0);
+  if (left < 0) left = 0;
+  if (left > total) left = total;
+  var remain = b - s;
+  var pct = Math.round(s / b * 100);
+  var over = remain <= 0;
+  var elapsed = Math.max(1, total - left + 1);          /* 오늘을 포함해 지난 날 */
+  if (elapsed > total) elapsed = total;
+  var expected = Math.round(b * elapsed / total);        /* 오늘까지의 예산 페이스 */
+  var daily = (remain > 0 && left > 0) ? Math.floor(remain / left) : 0;
+  var level = over ? 'over' : (pct >= 90 ? 'warn' : 'safe');
+  return {
+    budget: b, spent: s, remain: remain, pct: pct,
+    barPct: Math.max(0, Math.min(100, pct)),
+    over: over, done: left <= 0,
+    daysLeft: left, daysTotal: total, elapsedDays: elapsed,
+    expected: expected, pace: s - expected,
+    dailyAllowance: daily, level: level
+  };
+}
+
+/* 검색어 — 공백으로 나눈 낱말. 모두 들어 있어야 한다(AND). */
+function searchTokens(q){
+  return String(q == null ? '' : q).toLowerCase().replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+}
+/* 내역 한 건에서 검색할 글자 — 날짜·종류·분류·결제수단·계좌·금액·구매성격·메모. */
+function entrySearchText(e, ctx){
+  if (!e) return '';
+  var c = ctx || {};
+  var bits = [e.date || '', e.category || '', e.method || '', e.memo || ''];
+  if (e.date) bits.push(String(e.date).slice(5).replace('-', '.'), String(e.date).slice(5).replace('-', '/'));
+  bits.push(c.typeLabel ? c.typeLabel(e.type) : (e.type || ''));
+  if (c.accountName) bits.push(c.accountName(e) || '');
+  var amt = Math.round(Number(e.amount) || 0);
+  bits.push(String(amt), String(amt).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  if (c.purchaseLabel) bits.push(c.purchaseLabel(e) || '');
+  return bits.join(' ').toLowerCase();
+}
+function entryMatchesTokens(e, tokens, ctx){
+  if (!tokens || !tokens.length) return true;
+  var hay = entrySearchText(e, ctx);
+  for (var i = 0; i < tokens.length; i++) if (hay.indexOf(tokens[i]) < 0) return false;
+  return true;
+}
+function filterEntriesBySearch(list, query, ctx){
+  var tokens = searchTokens(query);
+  if (!tokens.length) return list || [];
+  return (list || []).filter(function(e){ return entryMatchesTokens(e, tokens, ctx); });
+}
+
+/* CSV 한 칸 — 쉼표·따옴표가 있으면 따옴표로 감싸고, =,+,-,@ 로 시작하는 글자는
+   엑셀이 수식으로 실행하지 않도록 앞에 ' 를 붙인다. 줄바꿈은 공백으로 눕힌다. */
+function csvText(v){
+  var s = String(v == null ? '' : v).replace(/\r?\n/g, ' ').trim();
+  if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+  if (/[",]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+/* 금액·개월 수 — 숫자 칸은 따옴표 없이 그대로(엑셀이 숫자로 읽는다) */
+function csvNumber(n){
+  var v = Number(n);
+  return isFinite(v) ? String(Math.round(v)) : '';
+}
+function csvJoin(rows){
+  return (rows || []).map(function(r){ return r.join(','); }).join('\r\n') + '\r\n';
+}
+function ledgerCsvHeader(){
+  return ['날짜','종류','분류','결제수단','계좌','금액','구매성격','메모','할부개월'];
+}
+function ledgerCsvRow(e, ctx){
+  var c = ctx || {};
+  var inst = Math.round(Number(e && e.instMonths) || 0);
+  return [
+    csvText(e && e.date),
+    csvText(c.typeLabel ? c.typeLabel(e && e.type) : (e && e.type)),
+    csvText(e && e.category),
+    csvText(e && e.method),
+    csvText(c.accountName ? (c.accountName(e) || '') : ''),
+    csvNumber(e && e.amount),
+    csvText(c.purchaseLabel ? (c.purchaseLabel(e) || '') : ''),
+    csvText(e && e.memo),
+    inst > 0 ? csvNumber(inst) : ''
+  ];
+}
+/* 내역 전체를 CSV 한 장으로 — 엑셀에서 바로 열리도록 UTF-8 BOM 을 앞에 붙인다. */
+function ledgerCsv(entries, ctx){
+  var rows = [ledgerCsvHeader()].concat((entries || []).map(function(e){ return ledgerCsvRow(e, ctx); }));
+  return '\uFEFF' + csvJoin(rows);
+}
+/* 파일 이름에 쓸 날짜 — 2026-12-16 → 20261216 */
+function compactDate(ymdStr){
+  return String(ymdStr == null ? '' : ymdStr).replace(/[^\d]/g, '').slice(0, 8) || '00000000';
+}
+/* 금액을 짧게 — 760000 → '76만 원', 95000 → '9.5만 원', 5000 → '5,000원' */
+function manWonShort(n){
+  var v = Math.round(Number(n) || 0);
+  var neg = v < 0;
+  v = Math.abs(v);
+  var s;
+  if (v < 10000) s = String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
+  else s = (Math.round(v / 1000) / 10).toString() + '만 원';
+  return (neg ? '-' : '') + s;
+}
+/* ===== @test-pure:end ===== */
+
 function esc(s){
   return String(s == null ? '' : s)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -1574,7 +1717,9 @@ function defaultMeta(){
     /* 가계부 시작 주기('YYYY-MM'). 비우면 첫 기록이 속한 결산 주기로 자동 추론한다 */
     startCycle: '',
     /* 시작 화면 — 앱을 새로 열 때 처음 보일 탭. 'entries'(내역)가 기본이고 설정 › 시작 화면에서 바꾼다 */
-    startTab: 'entries'
+    startTab: 'entries',
+    /* 결산 기간 지출 예산 (v2.37) — 0 이면 예산 안내를 끈 상태. 결산 탭이 진행률과 하루 권장 지출을 보여 준다 */
+    budget: 0
   };
 }
 /* ---------- 시작 화면 (설정 › 시작 화면) ----------
@@ -2785,6 +2930,8 @@ function normalizeData(raw){
     d.meta.startCycle = (typeof m.startCycle === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m.startCycle)) ? m.startCycle : '';
     /* 시작 화면 — 모르는 값·예전 백업(값 없음)은 내역으로 둔다 */
     d.meta.startTab = startTabOf(m);
+    /* v2.37 예산 — 없는 예전 데이터·백업은 0(안내 꺼짐)으로 읽고, 숫자가 아니면 0 */
+    d.meta.budget = Math.max(0, Math.round(Number(m.budget) || 0));
     if (m.cardBilling && typeof m.cardBilling === 'object'){
       d.meta.cardBilling = {};
       Object.keys(m.cardBilling).forEach(function(k){
@@ -3921,6 +4068,7 @@ function cardAlertBodyTemplate(token){
     entryCategory: '',
     entryPurchase: '',        /* 구매 성격 — ''(미선택) · 'need' · 'impulse' */
     entryFilter: { mode:'all', method:'' },
+    entrySearch: '',        /* 내역 탭 검색어 (v2.37) — 저장하지 않고 지금 화면에서만 쓴다 */
     sumCat: '',             /* 결산 › 분류별에서 보고 있는 분류 */
     openPurchase: null,     /* 결산 › 충동/필수 카드에서 펼쳐 둔 목록 */
     entryView: 'list',
@@ -4965,9 +5113,61 @@ function cardAlertBodyTemplate(token){
 
   function summaryBody(c, prev){
     var welcome = isDataEmpty() ? welcomeHtml() : '';
-    var left = '<div class="col">' + heroHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + purchaseCard(c, prev) + '</div>';
+    var left = '<div class="col">' + heroHtml(c) + budgetCardHtml(c) + incomeCompareHtml(c, prev) + breakdownHtml(c) + purchaseCard(c, prev) + '</div>';
     var right = '<div class="col">' + (focusHead() ? dateCard(c, prev) : focusOffHtml()) + categoryHtml(c) + (isCurrentCycle() ? upcomingHtml() : '') + '</div>';
     return syncBannerHtml() + welcome + '<div class="two-col">' + left + right + '</div>';
+  }
+
+  /* ================= v2.37 예산 카드 =================
+     이번 결산 기간 예산 대비 얼마나 썼는지, 남은 돈을 남은 날로 나눈 하루 권장 지출을 보여 준다.
+     예산을 정하지 않았으면(0) 정하도록 작은 카드만 남긴다. 계산은 budgetPlan() 순수 함수 하나에 모아 두었다. */
+  function budgetDaysTotal(c){
+    return Math.max(1, daysBetween(c.range.start, c.range.end) + 1);
+  }
+  function budgetCardHtml(c){
+    var plan = budgetPlan(c.totalExpense, meta().budget, c.daysLeft, budgetDaysTotal(c));
+    if (!plan){
+      return '<div class="card budget-card" id="budgetCard">' +
+        '<div class="card-h" style="margin-bottom:6px"><h2>💰 예산</h2><span class="sub">아직 정하지 않았어요</span></div>' +
+        '<div class="hint">이번 결산에 쓸 예산을 정해 두면 <b>하루에 얼마까지 쓸 수 있는지</b> 계산해 드려요.</div>' +
+        '<button class="btn btn-soft btn-block" type="button" style="margin-top:10px" data-action="budget-edit">💰 예산 정하기</button>' +
+      '</div>';
+    }
+    var cur = isCurrentCycle();
+    var over = plan.over;
+    var daysTxt = plan.done ? '결산 기간이 끝났어요'
+      : (cur ? '남은 ' + plan.daysLeft + '일' : plan.daysLeft + '일 남았던 기간');
+    /* 문구는 제미나이(@gemini) 2026-12-16 제안을 따랐다 —
+       ① 예산의 62% 사용 (남은 금액 76만 원)  ② 오늘 9.5만 원까지 쓸 수 있어요  ③ 예산 초과! (약 29만 원 초과) */
+    var dailyBlock = '';
+    if (cur){
+      dailyBlock = over
+        ? '<div class="budget-daily is-over">예산을 넘었어요 · 남은 ' + plan.daysLeft + '일은 정해 둔 것만 쓰는 걸 추천</div>'
+        : '<div class="budget-daily">오늘 <b>' + manWonShort(plan.dailyAllowance) + '</b>까지 쓸 수 있어요</div>';
+    }
+    var paceTxt = '';
+    if (cur && plan.daysTotal > 1 && plan.expected > 0){
+      var diff = Math.abs(plan.pace);
+      paceTxt = '<div class="budget-pace">' + (plan.pace > 0
+        ? '예산 페이스보다 ' + wonUnit(diff) + ' 많이 썼어요'
+        : '예산 페이스보다 ' + wonUnit(diff) + ' 적게 썼어요') + '</div>';
+    } else if (cur && plan.pace > 0 && plan.expected === 0){
+      paceTxt = '<div class="budget-pace">이번 결산 첫날이에요</div>';
+    }
+    return '<div class="card budget-card ' + plan.level + '" id="budgetCard">' +
+      '<div class="card-h" style="margin-bottom:6px"><h2>💰 이번 결산 예산</h2>' +
+        '<span class="sub">예산 ' + wonUnit(plan.budget) + '</span></div>' +
+      '<div class="bc-top"><div class="bc-pct">' + (over ? '예산 초과!' : '예산의 ' + plan.pct + '% 사용') + '</div>' +
+        '<div class="sub" style="font-weight:700">' + daysTxt + '</div></div>' +
+      '<div class="budget-bar" role="img" aria-label="예산 ' + plan.pct + '% 사용"><i style="width:' + plan.barPct + '%"></i></div>' +
+      '<div class="budget-rows">' +
+        (over ? '<span>(약 ' + manWonShort(-plan.remain) + ' 초과)</span>'
+              : '<span>남은 금액 <b>' + manWonShort(plan.remain) + '</b></span>') +
+        '<span>쓴 돈 <b>' + wonUnit(plan.spent) + '</b></span>' +
+        '<span>예산 <b>' + wonUnit(plan.budget) + '</b></span></div>' +
+      dailyBlock + paceTxt +
+      '<button class="btn btn-soft btn-block" type="button" style="margin-top:10px" data-action="budget-edit">✎ 예산 바꾸기</button>' +
+    '</div>';
   }
 
   /* ================= weekly ================= */
@@ -6584,6 +6784,14 @@ function cardAlertBodyTemplate(token){
       || state.entryFilter.mode === 'category' || state.entryFilter.mode === 'quick'
       || state.entryFilter.mode === 'focus';
     var list = filteredEntries(c.entries);
+    /* v2.37 검색 — 지금 고른 필터(분류·카드·계좌·이체) 위에 검색어를 한 번 더 건다.
+       메모·분류·결제수단·계좌·금액·날짜·구매성격을 풀는다. */
+    var searchQ = String(state.entrySearch || '').trim();
+    if (searchQ) list = filterEntriesBySearch(list, searchQ, csvContext());
+    var searchEl = document.getElementById('entrySearch');
+    if (searchEl && searchEl.value !== state.entrySearch && document.activeElement !== searchEl) searchEl.value = state.entrySearch;
+    var searchClear = document.getElementById('entrySearchClear');
+    if (searchClear) searchClear.hidden = !searchQ;
     /* 할부는 원금 거래가 아니라 회차 금액으로 결산에 잡힌다 — 정기 결제 줄을 함께 보여 줄 때는
        원금 줄을 빼고 회차 줄로 갈음해 같은 돈을 두 번 세지 않는다. */
     if (withRecur) list = list.filter(function(e){ return !isInstEntry(e); });
@@ -6625,13 +6833,14 @@ function cardAlertBodyTemplate(token){
         : state.entryFilter.method;
       sub = fLabel + ' 필터 · ' + sub;
     }
+    if (searchQ) sub = '🔍 ' + searchQ + ' · ' + sub;
     document.getElementById('entriesSub').textContent = sub;
 
     var host = document.getElementById('entryList');
     if (!list.length && !recRows.length) {
       host.innerHTML = '<div class="empty"><div class="e-ico">🧾</div><div class="e-t">' +
-        (state.entryFilter.mode === 'all' ? '이 결산 기간 내역이 없어요' : '조건에 맞는 내역이 없어요') + '</div>' +
-        '<div class="e-s">위 입력칸에서 바로 추가할 수 있습니다.</div></div>';
+        (searchQ ? '검색 결과가 없어요' : (state.entryFilter.mode === 'all' ? '이 결산 기간 내역이 없어요' : '조건에 맞는 내역이 없어요')) + '</div>' +
+        '<div class="e-s">' + (searchQ ? '다른 말로 찾거나 검색어를 지워 보세요.' : '위 입력칸에서 바로 추가할 수 있습니다.') + '</div></div>';
       return;
     }
 
@@ -7471,6 +7680,9 @@ function cardAlertBodyTemplate(token){
           '<div class="field"><label for="setStartCycle">가계부 시작 주기</label>' +
             '<select class="input" id="setStartCycle">' + startCycleOptions() + '</select>' +
             '<div class="hint">' + startCycleHintText() + '</div></div>' +
+          '<div class="field"><label for="setBudget">이번 결산 예산 · 지출</label>' +
+            '<div class="money-wrap" style="position:relative"><input class="input num" id="setBudget" data-money-expr inputmode="numeric" autocomplete="off" placeholder="예: 2,000,000" value="' + (Number(meta().budget) > 0 ? won(Number(meta().budget)) : '') + '"><span class="unit">원</span></div>' +
+            '<div class="hint">비우거나 0 이면 예산 안내를 갑니다. 남은 날로 나눠 <b>하루 권장 지출</b>을 결산 탭에 보여 줍니다.</div></div>' +
           '<button type="submit" class="btn btn-soft btn-block">설정 저장</button>' +
         '</form></div>' +
       '<div class="sync-card" id="itemsCard" style="word-break:keep-all">' +
@@ -7486,6 +7698,7 @@ function cardAlertBodyTemplate(token){
       nativeCardHtml() +
       '<div class="sheet-actions">' +
         '<button class="sheet-item" data-action="export-json"><span class="si-ico">⬇️</span><span>JSON으로 내보내기<span class="si-sub">백업하거나 다른 기기로 옮길 때</span></span></button>' +
+        '<button class="sheet-item" data-action="export-csv"><span class="si-ico">📊</span><span>CSV로 내보내기<span class="si-sub">엑셀에서 열어 보기 · 내역 ' + state.data.entries.length + '건</span></span></button>' +
         '<button class="sheet-item" data-action="import-json"><span class="si-ico">⬆️</span><span>JSON 가져오기<span class="si-sub">내보낸 파일로 현재 데이터를 바꿉니다</span></span></button>' +
         '<button class="sheet-item" data-action="load-sample"><span class="si-ico">🧪</span><span>샘플 데이터 넣기<span class="si-sub">예시 값으로 화면을 먼저 둘러보기</span></span></button>' +
         '<button class="sheet-item danger" data-action="reset-all"><span class="si-ico">🗑️</span><span>전체 초기화<span class="si-sub">모든 내역·고정지출·구독·할부·주식을 지웁니다</span></span></button>' +
@@ -8016,6 +8229,12 @@ function cardAlertBodyTemplate(token){
       var cdEl = g('setCycleDay');
       if (cdEl) state.data.meta.cycleStartDay = cycleStartDayOf({ cycleStartDay: cdEl.value });
       CYCLE_START_DAY = cycleStartDayOf(state.data.meta);
+      /* v2.37 예산 — 비우거나 0이면 안내를 끈다 */
+      var bEl = g('setBudget');
+      if (bEl){
+        if (moneyInputError(bEl.value)) { toast('예산 금액을 확인해 주세요 (예: 2000000)'); return; }
+        state.data.meta.budget = Math.max(0, parseAmount(bEl.value));
+      }
       /* 집중 집계 분류·빠른 필터 칩은 이제 각 탭의 ⚙에서 바꾼다.
          (설정 화면에 그 칸이 없는데 여기서 비우면 저장할 때마다 사용자의 선택이 지워진다) */
       state.cycle = cycleKeyForDate(today());
@@ -8635,6 +8854,15 @@ function cardAlertBodyTemplate(token){
       }
 
       case 'export-json': exportJson(); break;
+      case 'export-csv': exportCsv(); break;
+      case 'entry-search-clear': {
+        state.entrySearch = '';
+        if (state.tab !== 'entries') break;
+        renderEntriesList();
+        toast('검색어를 지웠어요');
+        break;
+      }
+      case 'budget-edit': openModal('settings'); break;
       case 'import-json': document.getElementById('importFile').click(); break;
       case 'load-sample': {
         var msg = isDataEmpty() ? '샘플 데이터를 넣을까요?' : '샘플 데이터로 바꿀까요?\n지금 기록은 모두 사라집니다.';
@@ -8668,6 +8896,45 @@ function cardAlertBodyTemplate(token){
   }
 
   /* ================= import / export ================= */
+  /* CSV용 이름·계좌·구매성격 — ledgerCsv() 는 글자만 받고, 여기서 화면의 이름을 붙인다. */
+  function csvTypeLabel(t){ return t === 'income' ? '수입' : t === 'transfer' ? '이체' : '지출'; }
+  function csvAccountLabel(e){
+    if (!e) return '';
+    if (e.type === 'transfer'){
+      var from = accountName(e.account) || '?', to = accountName(e.toAccount) || '?';
+      return from + ' → ' + to;
+    }
+    return accountName(entryAccountId(state.data, e)) || '';
+  }
+  function csvPurchaseLabel(e){ return PURCHASE_LABELS[entryPurchase(e)] || ''; }
+  function csvContext(){ return { typeLabel: csvTypeLabel, accountName: csvAccountLabel, purchaseLabel: csvPurchaseLabel }; }
+
+  /* 내역 전체를 CSV 로 — 엑셀에서 열어 보거나 다른 앱으로 넘길 때 (v2.37). */
+  function exportCsv(){
+    try {
+      var rows = (state.data.entries || []).slice().sort(function(a, b){
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+        return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      });
+      if (!rows.length) { toast('내보낼 내역이 없어요'); return; }
+      var csvTextAll = ledgerCsv(rows, csvContext());
+      var fileName = '가계부-내역-' + compactDate(ymd(new Date())) + '.csv';
+      /* APK 안에서는 브라우저 다운로드 대신 앱이 다운로드 폴더에 저장한다 */
+      if (typeof window !== 'undefined' && window.LedgerAndroid && LedgerAndroid.saveCsv){
+        try { LedgerAndroid.saveCsv(fileName, csvTextAll); return; } catch (e) {}
+      }
+      var blob = new Blob([csvTextAll], { type:'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 1000);
+      toast('CSV 파일로 내보냈어요 · ' + rows.length + '건');
+    } catch (e) { toast('내보내기에 실패했어요'); }
+  }
+
   function exportJson(){
     try {
       var payload = { app:'jinhyun-ledger', version:2, exportedAt:new Date().toISOString(), data: state.data };
@@ -8809,6 +9076,12 @@ function cardAlertBodyTemplate(token){
 
     document.addEventListener('input', function(ev){
       var t = ev.target;
+      /* v2.37 내역 검색 — 글자를 칠 때마다 목록만 다시 그린다(검색칸·스크롤은 그대로) */
+      if (t && t.id === 'entrySearch'){
+        state.entrySearch = String(t.value == null ? '' : t.value);
+        renderEntriesList();
+        return;
+      }
       var exprEl = closestByAttr(t, 'data-money-expr');
       if (exprEl){
         var rawExpr = String(exprEl.value == null ? '' : exprEl.value);
