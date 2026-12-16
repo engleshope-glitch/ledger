@@ -903,8 +903,8 @@ textarea.input{height:auto;min-height:48px;padding:12px 13px;resize:vertical;lin
 
       <div class="viewbar">
         <div class="seg" id="entryViewSeg" role="group" aria-label="내역 보기 방식">
-          <button type="button" class="on" data-entry-view="list" aria-pressed="true">목록</button>
-          <button type="button" data-entry-view="calendar" aria-pressed="false">달력</button>
+          <button type="button" data-entry-view="list" aria-pressed="false">목록</button>
+          <button type="button" class="on" data-entry-view="calendar" aria-pressed="true">달력</button>
         </div>
         <!-- v2.38 — 내역·달력 화면에서 바로 적을 수 있는 빠른 기록 시트(id 248) -->
         <button class="quick-add" type="button" data-action="quick-entry" aria-label="빠른 기록 열기">＋ 기록</button>
@@ -1055,7 +1055,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.38';
+var APP_VERSION = '2.39';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1367,6 +1367,14 @@ function manWonShort(n){
   if (v < 10000) s = String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
   else s = (Math.round(v / 1000) / 10).toString() + '만 원';
   return (neg ? '-' : '') + s;
+}
+/* 정기 결제(고정지출·구독·할부 회차)가 기준일 기준으로 이미 적용되는지.
+   결제일 '당일'부터 적용한다 — 날짜가 지난 뒤가 아니다. YYYY-MM-DD 문자열 비교라
+   오늘과 같은 날이면 true. (id 254: 구독·고정비 적용 시점 = 날짜가 되자마자) */
+function recurringAppliedBy(dateYmd, todayYmd){
+  var d = String(dateYmd == null ? '' : dateYmd).slice(0, 10);
+  var t = String(todayYmd == null ? '' : todayYmd).slice(0, 10);
+  return !!d && !!t && d <= t;
 }
 /* ===== @test-pure:end ===== */
 
@@ -1969,7 +1977,8 @@ function monthTotals(entries){
 function todayYmdLocal(){ return ymd(new Date()); }
 function onlyDueBy(lines, todayYmd){
   var lim = String(todayYmd || '').slice(0, 10) || todayYmdLocal();
-  return (lines || []).filter(function(it){ return String(it.date || '') <= lim; });
+  /* 결제일 당일부터 적용(>=). 날짜가 지난 뒤에 붙는 게 아니다 — recurringAppliedBy 참고 */
+  return (lines || []).filter(function(it){ return recurringAppliedBy(it.date, lim); });
 }
 /* ---------- 달력에 함께 표시하는 고정지출·구독·할부 월 회차 ----------
    달력은 실제 달(1일~말일) 기준이라, 그 달의 결제일에 한 번씩 잡는다.
@@ -2163,7 +2172,7 @@ function recurringCycleRows(data, key, today){
       kind: kind, id: String(item.id || ''), name: String(item.name || ''),
       category: item.category || '', method: item.method || '기타',
       accountId: scheduledAccountId(data, item),
-      amount: amt, date: ymd(date), due: ymd(date) <= todayYmd
+      amount: amt, date: ymd(date), due: recurringAppliedBy(ymd(date), todayYmd)
     };
     if (extra) Object.keys(extra).forEach(function(k){ line[k] = extra[k]; });
     out.push(line);
@@ -4093,7 +4102,7 @@ function cardAlertBodyTemplate(token){
     entrySearch: '',        /* 내역 탭 검색어 (v2.37) — 저장하지 않고 지금 화면에서만 쓴다 */
     sumCat: '',             /* 결산 › 분류별에서 보고 있는 분류 */
     openPurchase: null,     /* 결산 › 충동/필수 카드에서 펼쳐 둔 목록 */
-    entryView: 'list',
+    entryView: 'calendar',   /* v2.39 — 내역 확인은 달력이 기본(목록은 전환해서 본다, id 255) */
     calMonth: ymKey(new Date().getFullYear(), new Date().getMonth() + 1),
     calCycle: cycleKeyForDate(new Date()),
     calMode: 'cycle',
@@ -6685,8 +6694,8 @@ function cardAlertBodyTemplate(token){
         ].filter(Boolean).join(' · ') + '</div>'
       : '') +
     (mode === 'cycle'
-      ? '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일이 되면 이 결산 주기 달력에 표시돼요. 결산 탭은 이번 주기 예정분까지 더해 계산해요.</div>'
-      : '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일이 되면 달력에 표시돼요.</div>');
+      ? '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일 당일부터 이 결산 주기 달력에 표시돼요. 결산 탭은 이번 주기 예정분까지 더해 계산해요.</div>'
+      : '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일 당일부터 달력에 표시돼요.</div>');
 
     var dayHtml;
     if (!state.calDay){
@@ -6737,6 +6746,7 @@ function cardAlertBodyTemplate(token){
   }
 
   function setEntryView(v){
+    /* v2.39 — 기본은 달력. 목록은 사용자가 이 화면에서 전환할 때만 보인다(다음에 앱을 열면 다시 달력). */
     var next = v === 'calendar' ? 'calendar' : 'list';
     state.entryView = next;
     if (next === 'calendar') calResetToToday();
@@ -9354,7 +9364,7 @@ function cardAlertBodyTemplate(token){
        위젯(＋ 빠른 기록)·명시적 딥링크로 들어오면 그 설정과 상관없이 기록 탭으로 간다(v2.38). */
     var launch = launchRoute(state.data && state.data.meta);
     state.tab = launch.tab;
-    state.entryView = 'list';
+    state.entryView = 'calendar';   /* v2.39 — 앱을 열면 내역 확인은 달력부터(id 255) */
     state.calCycle = cycleKeyForDate(today());
     state.calMonth = ymKey(today().getFullYear(), today().getMonth() + 1);
     state.calDay = ymd(today());
