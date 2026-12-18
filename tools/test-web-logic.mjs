@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+/**
+ * 가계부 웹 화면의 순수 로직 테스트 (v2.41)
+ *
+ * `index.html` 의 `@test-pure:start ~ @test-pure:end` 구간을 그대로 읽어
+ * 이 파일 안에서 평가한 뒤 검사한다. 화면 코드를 복사해 두지 않으므로 실제 배포되는 함수를 그대로 테스트한다.
+ *
+ * 실행:  node tools/test-web-logic.mjs      (노드 18+; 저장소에는 노드를 넣지 않는다)
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const htmlPath = resolve(here, '../index.html');
+const html = readFileSync(htmlPath, 'utf8');
+
+const START = '/* ===== @test-pure:start';
+const END = '/* ===== @test-pure:end';
+const startAt = html.indexOf(START);
+const endAt = html.indexOf(END);
+if (startAt < 0 || endAt < 0 || endAt < startAt) {
+  console.error('index.html 에서 @test-pure 구간을 찾지 못했습니다.');
+  process.exit(2);
+}
+const code = html.slice(startAt, endAt);
+
+const exported = ['budgetPlan', 'searchTokens', 'entrySearchText', 'entryMatchesTokens',
+  'filterEntriesBySearch', 'csvText', 'csvNumber', 'csvJoin', 'ledgerCsvHeader',
+  'ledgerCsvRow', 'ledgerCsv', 'compactDate', 'manWonShort', 'recurringAppliedBy'];
+
+const api = new Function(`${code}\nreturn { ${exported.join(', ')} };`)();
+
+/* ---------------- 검사 도구 ---------------- */
+let passed = 0;
+const failures = [];
+function check(name, fn) {
+  try { fn(); passed++; } catch (e) { failures.push(`${name} — ${e.message}`); }
+}
+function eq(actual, expected, label) {
+  const a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a !== b) throw new Error(`${label || '값'} : 기대 ${b}, 실제 ${a}`);
+}
+function ok(v, label) { if (!v) throw new Error(`${label || '참'} 이 거짓`); }
+
+/* ================= budgetPlan ================= */
+check('예산 0이면 null', () => eq(api.budgetPlan(100000, 0, 10, 30), null));
+check('예산 음수·NaN이면 null', () => {
+  eq(api.budgetPlan(1, -5, 10, 30), null);
+  eq(api.budgetPlan(1, NaN, 10, 30), null);
+  eq(api.budgetPlan(1, null, 10, 30), null);
+});
+check('기간 첫날 — 0% 사용, 하루 권장액', () => {
+  const p = api.budgetPlan(0, 1000000, 30, 30);
+  eq(p.pct, 0); eq(p.barPct, 0); eq(p.remain, 1000000); eq(p.over, false);
+  eq(p.dailyAllowance, 33333); eq(p.level, 'safe'); eq(p.daysLeft, 30); eq(p.daysTotal, 30);
+  eq(p.elapsedDays, 1); eq(p.expected, 33333); eq(p.pace, -33333);
+});
+check('절반 사용 — 50%, 남은 날 기준 하루 권장액', () => {
+  const p = api.budgetPlan(500000, 1000000, 15, 30);
+  eq(p.pct, 50); eq(p.remain, 500000); eq(p.dailyAllowance, 33333);
+  eq(p.elapsedDays, 16); eq(p.expected, 533333); eq(p.pace, -33333); eq(p.level, 'safe');
+});
+check('페이스보다 많이 쓴 경우 pace 양수', () => {
+  const p = api.budgetPlan(600000, 1000000, 15, 30);
+  eq(p.pace, 66667); eq(p.level, 'safe');
+});
+check('90% 이상이면 warn', () => {
+  eq(api.budgetPlan(900000, 1000000, 5, 30).level, 'warn');
+  eq(api.budgetPlan(880000, 1000000, 5, 30).level, 'safe');
+});
+check('예산 초과 — over, barPct 100, 하루 권장 0', () => {
+  const p = api.budgetPlan(1200000, 1000000, 7, 30);
+  eq(p.pct, 120); eq(p.barPct, 100); eq(p.remain, -200000); eq(p.over, true);
+  eq(p.dailyAllowance, 0); eq(p.level, 'over');
+});
+check('예산과 똑같이 쓰면 초과로 본다', () => {
+  const p = api.budgetPlan(1000000, 1000000, 3, 30);
+  eq(p.remain, 0); eq(p.over, true); eq(p.level, 'over'); eq(p.dailyAllowance, 0);
+});
+check('남은 날 0이면 done, 하루 권장 0', () => {
+  const p = api.budgetPlan(100000, 1000000, 0, 30);
+  ok(p.done, 'done'); eq(p.dailyAllowance, 0); eq(p.daysLeft, 0);
+});
+check('남은 날이 기간보다 크면 기간으로 자른다', () => {
+  const p = api.budgetPlan(0, 300000, 40, 30);
+  eq(p.daysLeft, 30); eq(p.dailyAllowance, 10000);
+});
+check('지출 음수는 0으로, 예산은 반올림', () => {
+  const p = api.budgetPlan(-500, 1000000.6, 10, 30);
+  eq(p.spent, 0); eq(p.budget, 1000001); eq(p.pct, 0);
+});
+check('예산 1원 — pct 100 이상도 barPct는 100까지', () => {
+  const p = api.budgetPlan(5000, 1, 1, 1);
+  eq(p.barPct, 100); eq(p.pct, 500000); eq(p.over, true);
+});
+
+/* ================= 검색 ================= */
+const entry = {
+  date: '2026-12-16', type: 'expense', category: '카페', method: '현대카드',
+  account: 'acc1', amount: 12500, memo: '스타벅스 리저브', purchase: 'impulse'
+};
+const ctx = {
+  typeLabel: (t) => (t === 'income' ? '수입' : t === 'transfer' ? '이체' : '지출'),
+  accountName: (e) => (e && e.account === 'acc1' ? '생활비통장' : ''),
+  purchaseLabel: (e) => (e && e.purchase === 'impulse' ? '충동구매' : '')
+};
+check('검색어 없으면 그대로 통과', () => {
+  eq(api.searchTokens('   '), []);
+  eq(api.filterEntriesBySearch([entry], '', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], null, ctx).length, 1);
+});
+check('메모로 찾기', () => eq(api.filterEntriesBySearch([entry], '스타벅스', ctx).length, 1));
+check('분류로 찾기', () => eq(api.filterEntriesBySearch([entry], '카페', ctx).length, 1));
+check('결제수단으로 찾기', () => eq(api.filterEntriesBySearch([entry], '현대', ctx).length, 1));
+check('계좌 이름으로 찾기', () => eq(api.filterEntriesBySearch([entry], '생활비', ctx).length, 1));
+check('금액 — 숫자와 콤마 표기 모두', () => {
+  eq(api.filterEntriesBySearch([entry], '12500', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '12,500', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '12501', ctx).length, 0);
+});
+check('날짜 — 2026-12-16 · 12.16 · 12/16', () => {
+  eq(api.filterEntriesBySearch([entry], '2026-12-16', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '12.16', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '12/16', ctx).length, 1);
+});
+check('여러 낱말은 모두 들어 있어야 한다(순서 무관)', () => {
+  eq(api.filterEntriesBySearch([entry], '스타벅스 현대카드', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '현대카드 스타벅스', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '스타벅스 삼성', ctx).length, 0);
+});
+check('대소문자 구분 없음', () => {
+  const e2 = { ...entry, memo: 'STARBUCKS' };
+  eq(api.filterEntriesBySearch([e2], 'starbucks', ctx).length, 1);
+});
+check('구매 성격으로 찾기', () => eq(api.filterEntriesBySearch([entry], '충동', ctx).length, 1));
+check('종류로 찾기', () => {
+  eq(api.filterEntriesBySearch([entry], '지출', ctx).length, 1);
+  eq(api.filterEntriesBySearch([entry], '수입', ctx).length, 0);
+});
+check('ctx 없이도 동작', () => eq(api.filterEntriesBySearch([entry], '스타벅스').length, 1));
+check('목록 전체에서 골라 내기', () => {
+  const list = [entry, { ...entry, memo: '점심' }, { ...entry, category: '교통' }];
+  eq(api.filterEntriesBySearch(list, '카페', ctx).length, 2);
+  eq(api.filterEntriesBySearch(list, '점심', ctx).length, 1);
+});
+
+/* ================= CSV ================= */
+check('보통 글자는 그대로', () => eq(api.csvText('점심'), '점심'));
+check('쉼표는 따옴표로 감싼다', () => eq(api.csvText('국밥, 커피'), '"국밥, 커피"'));
+check('따옴표는 두 번 써서 이스케이프', () => eq(api.csvText('그 "카페"'), '"그 ""카페"""'));
+check('줄바꿈은 공백으로', () => eq(api.csvText('첫줄\n둘째줄'), '첫줄 둘째줄'));
+check('=,+,-,@ 로 시작하면 수식 방지', () => {
+  eq(api.csvText('=SUM(A1)'), "'=SUM(A1)");
+  eq(api.csvText('+1'), "'+1");
+  eq(api.csvText('-1'), "'-1");
+  eq(api.csvText('@cmd'), "'@cmd");
+});
+check('앞뒤 공백 제거', () => eq(api.csvText('  점심  '), '점심'));
+check('금액 칸은 숫자 그대로', () => {
+  eq(api.csvNumber(12500), '12500');
+  eq(api.csvNumber(-3000), '-3000');
+  eq(api.csvNumber('1234'), '1234');
+  eq(api.csvNumber(null), '0');
+  eq(api.csvNumber('abc'), '');
+});
+check('CSV 머리글', () => {
+  eq(api.ledgerCsvHeader(), ['날짜', '종류', '분류', '결제수단', '계좌', '금액', '구매성격', '메모', '할부개월']);
+});
+check('내역 한 줄 — 열 순서와 값', () => {
+  eq(api.ledgerCsvRow(entry, ctx), ['2026-12-16', '지출', '카페', '현대카드', '생활비통장', '12500', '충동구매', '스타벅스 리저브', '']);
+});
+check('할부 개월이 있으면 마지막 칸에', () => {
+  eq(api.ledgerCsvRow({ ...entry, instMonths: 12 }, ctx)[8], '12');
+});
+check('빈 내역도 안전', () => {
+  eq(api.ledgerCsvRow(null, ctx).length, 9);
+});
+check('CSV 한 장 — BOM + 머리글 + CRLF', () => {
+  const csv = api.ledgerCsv([entry, { ...entry, memo: '점심' }], ctx);
+  ok(csv.startsWith('\uFEFF'), 'BOM');
+  ok(csv.includes('\r\n'), 'CRLF');
+  const lines = csv.replace('\uFEFF', '').trimEnd().split('\r\n');
+  eq(lines.length, 3);
+  eq(lines[0], '날짜,종류,분류,결제수단,계좌,금액,구매성격,메모,할부개월');
+  eq(lines[1], '2026-12-16,지출,카페,현대카드,생활비통장,12500,충동구매,스타벅스 리저브,');
+  eq(lines[2], '2026-12-16,지출,카페,현대카드,생활비통장,12500,충동구매,점심,');
+});
+check('내역이 없으면 머리글 한 줄만', () => {
+  const csv = api.ledgerCsv([], ctx).replace('\uFEFF', '').trimEnd().split('\r\n');
+  eq(csv.length, 1);
+});
+check('파일 이름용 날짜', () => {
+  eq(api.compactDate('2026-12-16'), '20261216');
+  eq(api.compactDate('2026.12.16'), '20261216');
+  eq(api.compactDate(''), '00000000');
+  eq(api.compactDate(null), '00000000');
+});
+
+
+/* ================= 짧은 금액 표기 (제미나이 문구용) ================= */
+check('76만 원 · 9.5만 원', () => {
+  eq(api.manWonShort(760000), '76만 원');
+  eq(api.manWonShort(95000), '9.5만 원');
+  eq(api.manWonShort(287700), '28.8만 원');
+});
+check('1만 원 미만은 그대로, 음수는 -', () => {
+  eq(api.manWonShort(5000), '5,000원');
+  eq(api.manWonShort(0), '0원');
+  eq(api.manWonShort(-120000), '-12만 원');
+  eq(api.manWonShort(10000), '1만 원');
+  eq(api.manWonShort(null), '0원');
+});
+
+/* ================= 정기 결제 적용 시점 (id 254) ================= */
+check('결제일 당일이면 바로 적용된다 (due == today)', () => {
+  eq(api.recurringAppliedBy('2026-12-16', '2026-12-16'), true);
+});
+check('결제일이 지난 뒤도 적용된다 (due < today)', () => {
+  eq(api.recurringAppliedBy('2026-12-15', '2026-12-16'), true);
+  eq(api.recurringAppliedBy('2026-11-30', '2026-12-16'), true);
+});
+check('결제일이 아직 오지 않으면 적용 전이다 (due > today)', () => {
+  eq(api.recurringAppliedBy('2026-12-17', '2026-12-16'), false);
+  eq(api.recurringAppliedBy('2027-01-01', '2026-12-16'), false);
+});
+check('날짜가 없거나 비면 적용 전', () => {
+  eq(api.recurringAppliedBy('', '2026-12-16'), false);
+  eq(api.recurringAppliedBy(null, '2026-12-16'), false);
+  eq(api.recurringAppliedBy('2026-12-16', ''), false);
+  eq(api.recurringAppliedBy(undefined, undefined), false);
+});
+check('연·월 경계에서도 날짜 비교가 정확하다', () => {
+  eq(api.recurringAppliedBy('2026-12-31', '2027-01-01'), true);
+  eq(api.recurringAppliedBy('2027-01-01', '2026-12-31'), false);
+  eq(api.recurringAppliedBy('2026-02-28', '2026-03-01'), true);
+});
+check('시각이 붙어 있어도 날짜만 비교한다', () => {
+  eq(api.recurringAppliedBy('2026-12-16T00:00:00', '2026-12-16'), true);
+  eq(api.recurringAppliedBy('2026-12-17T00:00:00', '2026-12-16'), false);
+});
+
+/* ---------------- 결과 ---------------- */
+if (failures.length) {
+  console.error(`✗ ${failures.length}건 실패 (통과 ${passed}건)`);
+  failures.forEach((f) => console.error('  · ' + f));
+  process.exit(1);
+}
+console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용)`);
