@@ -1055,7 +1055,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.39';
+var APP_VERSION = '2.40';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -3812,21 +3812,22 @@ var MACRODROID_SQL = [
    - ledger_inbox 표가 아직 없으면 조용히 넘어가 기존 저장·동기화 동작에 영향을 주지 않는다. */
 var CARD_ALERT_APPS = ['현대카드','삼성카드','KB국민카드','롯데카드','신한카드','하나카드','우리카드','카카오뱅크','토스','네이버페이','삼성월렛','삼성페이'];
 var CARD_ALERT_WINDOW_SEC = 180;
-var CARD_ALERT_PAY_RE = /(승인|결제|출금|사용|충전|구매)/;
+/* v2.40 — `일시불`처럼 승인·결제라는 말 없이 결제임을 나타내는 문구까지 포함한다(예: `현대백화점 32,000원 일시불`) */
+var CARD_ALERT_PAY_RE = /(승인|결제|출금|사용|이용|충전|구매|일시불|할부)/;
 var CARD_ALERT_INCOME_RE = /(입금|수입|급여|이자\s*입금|배당\s*지급)/;
 var CARD_ALERT_DECLINE_RE = /(거절|한도\s*초과|잔액\s*부족|사용\s*정지|분실|도난|승인\s*실패|결제\s*실패|비밀번호\s*오류)/;
 var CARD_ALERT_CANCEL_RE = /(승인\s*취소|결제\s*취소|취소\s*승인|매입\s*취소|부분\s*취소|전액\s*취소|환불|취소)/;
-var CARD_ALERT_NOTICE_RE = /(청구|명세서|결제\s*예정|이벤트|혜택|당첨|안내|공지|광고|쿠폰|포인트\s*소멸)/;
+var CARD_ALERT_NOTICE_RE = /(청구|명세서|결제\s*예정|이용\s*내역|이벤트|혜택|당첨|안내|공지|광고|쿠폰|포인트\s*소멸)/;
 var CARD_ALERT_AMOUNT_NOISE = /(잔액|잔여|누적|한도|포인트|캐시백|마일리지|할인|예상|이후|잔금|합계|총\s*금액)/;
 
 /* 앱 이름·본문에 나오는 카드사 이름 — 보유 결제수단 이름이 그대로 나오면 그것을 먼저 쓴다 */
 var CARD_ALERT_BRANDS = [
-  { name:'KB국민카드',   re:/KB\s*국민\s*카드|국민\s*카드|KB\s*카드/i },
+  { name:'KB국민카드',   re:/KB\s*국민\s*카드|국민\s*카드|KB\s*카드|KB\s*Pay/i },
   { name:'현대카드',     re:/현대\s*카드/ },
   { name:'삼성카드',     re:/삼성\s*카드/ },
   { name:'롯데카드',     re:/롯데\s*카드/ },
-  { name:'신한카드',     re:/신한\s*카드/ },
-  { name:'하나카드',     re:/하나\s*카드/ },
+  { name:'신한카드',     re:/신한\s*카드|신한\s*SOL|SOL\s*Pay/i },
+  { name:'하나카드',     re:/하나\s*카드|하나\s*Pay/i },
   { name:'우리카드',     re:/우리\s*카드/ },
   { name:'NH농협카드',   re:/NH\s*(?:농협)?\s*카드|농협\s*카드/i },
   { name:'BC카드',       re:/BC\s*카드|비씨\s*카드/i },
@@ -3834,7 +3835,7 @@ var CARD_ALERT_BRANDS = [
   { name:'카카오페이',   re:/카카오\s*페이/ },
   { name:'토스',         re:/토스/ },
   { name:'네이버페이',   re:/네이버\s*페이/ },
-  { name:'삼성월렛',     re:/삼성\s*월렛|삼성\s*페이/ }
+  { name:'삼성월렛',     re:/삼성\s*월렛|삼성\s*페이|Samsung\s*Wallet/i }
 ];
 
 /* 가맹점 이름 → 분류. 사용자의 지출 분류(meta.expenseCategories) 안에서만 고른다.
@@ -3853,16 +3854,22 @@ var CARD_ALERT_CAT_RULES = [
 function cardAlertText(v){ return String(v == null ? '' : v); }
 function cardAlertEscape(s){ return String(s == null ? '' : s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-/* 금액 — '잔액·누적·한도·포인트' 같은 숫자는 건너뛰고 결제 금액을 고른다 */
+/* 금액 — '잔액·누적·한도·포인트' 같은 숫자는 건너뛰고 결제 금액을 고른다.
+   `12,500원` 과 삼성월렛의 `₩19,800` 둘 다 읽는다(v2.40). */
 function cardAlertAmounts(text){
-  var out = [], re = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원/g, m;
-  while ((m = re.exec(text))){
-    out.push({
-      value: Number(String(m[1]).replace(/,/g, '')),
-      index: m.index,
-      before: text.slice(Math.max(0, m.index - 12), m.index)
-    });
+  var out = [], m, p;
+  var patterns = [/(\d{1,3}(?:,\d{3})+|\d{3,})\s*원/g, /[₩￦]\s*(\d{1,3}(?:,\d{3})+|\d{3,})/g];
+  for (p = 0; p < patterns.length; p++){
+    var re = patterns[p];
+    while ((m = re.exec(text))){
+      out.push({
+        value: Number(String(m[1]).replace(/,/g, '')),
+        index: m.index,
+        before: text.slice(Math.max(0, m.index - 12), m.index)
+      });
+    }
   }
+  out.sort(function(a, b){ return a.index - b.index; });
   return out;
 }
 function cardAlertAmount(text){
@@ -3901,6 +3908,8 @@ function cardAlertMerchant(raw, method, appName){
   s = s.replace(/오전|오후/g, ' ');
   s = s.replace(/(\d{1,3}(?:,\d{3})+|\d{1,10})\s*원/g, ' ');
   s = s.replace(/\d{1,2}\s*개월/g, ' ');
+  s = s.replace(/[₩￦]\s*(\d{1,3}(?:,\d{3})+|\d{1,10})/g, ' ');
+  s = s.replace(/승인\s*번호\s*[\d-]+/g, ' ');
   s = s.replace(/(일시불|승인취소|승인|결제취소|취소|거절|결제|사용|출금|입금|충전|구매|누적|잔액|한도|포인트|캐시백|할인|무이자|할부|정상|완료|안내|알림|승인번호)/g, ' ');
   s = s.replace(/[A-Za-z]{2,5}\s*발신/gi, ' ');
   if (method) s = s.replace(new RegExp(cardAlertEscape(method), 'g'), ' ');
@@ -7496,9 +7505,10 @@ function cardAlertBodyTemplate(token){
       '<div class="hint">이 앱이 카드사 앱 알림을 <b>직접 읽어</b> 결제만 골라 클라우드로 보냅니다. 가계부를 열 때 지출 내역으로 자동으로 적힙니다. <b>MacroDroid는 필요 없어요.</b> 같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</div>' +
       (syncLogged() ? '' : '<div class="hint" style="margin-top:6px">☁️ 위의 <b>클라우드 동기화</b>에 로그인하면 켜집니다.</div>') +
       '<button type="button" class="btn btn-soft btn-sm btn-block" style="margin-top:10px" data-action="native-settings">⚙ 알림 권한 · 자동 입력 설정</button>' +
-      '<div class="hint" style="margin-top:6px">앱 설정에서 <b>알림 접근 권한</b>·<b>자동 입력 켜기/끄기</b>·<b>최근 인식 기록</b>을 정할 수 있어요.</div>' +
+      '<div class="hint" style="margin-top:6px">앱 설정에서 <b>알림 접근 권한</b>·<b>자동 입력 켜기/끄기</b>·<b>최근 인식 기록</b>을 정할 수 있어요.<br>Android 13 이상에서 권한이 <b>제한된 설정</b>으로 막히면 <b>설정 › 애플리케이션 › 가계부 › ⋮ › 제한된 설정 허용</b> 후 다시 켜 주세요.</div>' +
       '<div class="btn-row" style="margin-top:8px">' +
-        '<button type="button" class="btn btn-sm" data-action="pc-link-copy">💻 PC용 링크 복사</button>' +
+        '<button type="button" class="btn btn-sm" data-action="card-inbox-check">⚡ 새 결제 지금 확인</button>' +
+        '<button type="button" class="btn btn-soft btn-sm" data-action="pc-link-copy">💻 PC용 링크 복사</button>' +
         '<button type="button" class="btn btn-soft btn-sm" data-action="pc-link-share">📤 공유</button>' +
       '</div>' +
       '<details class="adv"><summary>고급 · 개발용 도구</summary><div class="adv-body">' +
