@@ -27,7 +27,8 @@ const code = html.slice(startAt, endAt);
 
 const exported = ['budgetPlan', 'searchTokens', 'entrySearchText', 'entryMatchesTokens',
   'filterEntriesBySearch', 'csvText', 'csvNumber', 'csvJoin', 'ledgerCsvHeader',
-  'ledgerCsvRow', 'ledgerCsv', 'compactDate', 'manWonShort', 'recurringAppliedBy'];
+  'ledgerCsvRow', 'ledgerCsv', 'compactDate', 'manWonShort', 'recurringAppliedBy',
+  'themeModeOf', 'resolveThemeFor'];
 
 const api = new Function(`${code}\nreturn { ${exported.join(', ')} };`)();
 
@@ -240,10 +241,31 @@ check('시각이 붙어 있어도 날짜만 비교한다', () => {
   eq(api.recurringAppliedBy('2026-12-17T00:00:00', '2026-12-16'), false);
 });
 
+/* ================= 화면 테마 (v2.44) ================= */
+check('테마 저장값 — auto/light/dark 만 통과, 나머지는 auto', () => {
+  eq(api.themeModeOf('auto'), 'auto');
+  eq(api.themeModeOf('light'), 'light');
+  eq(api.themeModeOf('dark'), 'dark');
+  eq(api.themeModeOf(null), 'auto');
+  eq(api.themeModeOf(''), 'auto');
+  eq(api.themeModeOf('darkk'), 'auto');
+  eq(api.themeModeOf(undefined), 'auto');
+});
+check('자동은 시스템 다크 설정을 따라간다', () => {
+  eq(api.resolveThemeFor('auto', true), 'dark');
+  eq(api.resolveThemeFor('auto', false), 'light');
+  eq(api.resolveThemeFor(null, true), 'dark');
+});
+check('수동 선택(라이트/다크)은 시스템 설정과 무관하다', () => {
+  eq(api.resolveThemeFor('dark', false), 'dark');
+  eq(api.resolveThemeFor('light', true), 'light');
+  eq(api.resolveThemeFor('light', false), 'light');
+});
+
 /* ---------------- 결과 ---------------- */
 if (failures.length) {
   console.error(`✗ ${failures.length}건 실패 (통과 ${passed}건)`);
   failures.forEach((f) => console.error('  · ' + f));
   process.exit(1);
 }
-console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용)`);
+console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용·화면 테마)`);
