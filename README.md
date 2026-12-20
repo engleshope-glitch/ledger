@@ -68,6 +68,13 @@
 - 필터를 **`전체`로 두면 예전 달력과 똑같이** 동작합니다(칸 금액·합계·그날 내역 글자까지 동일 — 로컬 QA 로 확인).
 - 결산주기 · 월간 두 보기 모두에서 동작하고, 달력 필터는 저장하지 않습니다(앱을 다시 열면 전체).
 
+## 토큰 만료·오프라인 상태 구분 (v2.45)
+
+- **원인별 상태 표시** — 클라우드 동기화 실패가 로그인 토큰 만료·갱신 실패(`res.auth === true` 또는 HTTP 401·403)이면 `SYNC_LABEL.auth` **`재로그인 필요`** 경고 배지로 표시하고, 실제 네트워크 끊김이나 일시적 서버 오류만 **`오프라인 대기`**로 남깁니다.
+- 토큰 만료 시 실시간 WebSocket 재연결 루프를 멈추고(`stopRealtime()`), 설정 › ☁ 클라우드 동기화의 안내 문구도 `로그인이 만료됐어요. 로그아웃 후 다시 로그인하면 동기화가 이어집니다.`로 바뀝니다.
+- `지금 동기화`가 토큰 만료·권한 오류로 실패하면 `로그인이 만료됐어요 · 설정에서 다시 로그인해 주세요` 토스트를 띄웁니다.
+- 검사: `node tools/test-web-logic.mjs`(58, +8 — 상태 이름·배지 2 · 엔진 6: `res.auth`·401·403·저장 401 → `auth`, 실제 오프라인·500 → `pending`) · `node tools/test-realtime.mjs`(15) · `node tools/test-card-parser.mjs`(9)
+
 ## Pretendard 자체 호스팅 · 화면 테마 (v2.44)
 
 - **Pretendard Variable 자체 호스팅** — `fonts/pretendard-variable.css`와 `fonts/PretendardVariable.subset.*.woff2` 92조각(공식 1.3.9 dynamic subset, SIL OFL · `fonts/OFL.txt`)을 저장소에 넣고 `@font-face`(`font-display:swap`, `font-weight:45 920`)로 직접 부릅니다. `unicode-range`라 화면에 나온 글자의 조각만 내려받고, 서비스 워커가 받은 조각을 캐시해 **오프라인·APK 번들에서도 같은 글꼴**로 보입니다. 지금까지는 `font-family`에 이름만 적혀 있어 기기마다 글꼴·숫자 폭이 달랐습니다.

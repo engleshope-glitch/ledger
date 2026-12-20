@@ -28,7 +28,7 @@ const code = html.slice(startAt, endAt);
 const exported = ['budgetPlan', 'searchTokens', 'entrySearchText', 'entryMatchesTokens',
   'filterEntriesBySearch', 'csvText', 'csvNumber', 'csvJoin', 'ledgerCsvHeader',
   'ledgerCsvRow', 'ledgerCsv', 'compactDate', 'manWonShort', 'recurringAppliedBy',
-  'themeModeOf', 'resolveThemeFor'];
+  'themeModeOf', 'resolveThemeFor', 'SYNC_LABEL', 'syncStatusText', 'syncStatusPill'];
 
 const api = new Function(`${code}\nreturn { ${exported.join(', ')} };`)();
 
@@ -43,6 +43,10 @@ function eq(actual, expected, label) {
   if (a !== b) throw new Error(`${label || '값'} : 기대 ${b}, 실제 ${a}`);
 }
 function ok(v, label) { if (!v) throw new Error(`${label || '참'} 이 거짓`); }
+async function asyncCheck(name, fn) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name} — ${e.message}`); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ================= budgetPlan ================= */
 check('예산 0이면 null', () => eq(api.budgetPlan(100000, 0, 10, 30), null));
@@ -262,10 +266,145 @@ check('수동 선택(라이트/다크)은 시스템 설정과 무관하다', () 
   eq(api.resolveThemeFor('light', false), 'light');
 });
 
+/* ================= 동기화 상태 구분 (v2.45) ================= */
+check('토큰 만료(auth)는 재로그인 필요, 실제 오프라인(pending)은 오프라인 대기', () => {
+  eq(api.SYNC_LABEL.auth, '재로그인 필요');
+  eq(api.SYNC_LABEL.pending, '오프라인 대기');
+  eq(api.syncStatusText('auth', 'off'), '재로그인 필요');
+  eq(api.syncStatusText('auth', 'error'), '재로그인 필요');
+  eq(api.syncStatusText('pending', 'off'), '오프라인 대기');
+  eq(api.syncStatusText('pending', 'live'), '오프라인 대기');
+  eq(api.syncStatusText('syncing', 'live'), '동기화 중…');
+  eq(api.syncStatusText('synced', 'live'), '실시간 연결됨');
+});
+check('토큰 만료·오프라인 배지는 경고(is-warn)', () => {
+  eq(api.syncStatusPill('auth', 'off'), 'is-warn');
+  eq(api.syncStatusPill('auth', 'live'), 'is-warn');
+  eq(api.syncStatusPill('pending', 'off'), 'is-warn');
+  eq(api.syncStatusPill('syncing', 'off'), 'is-on is-busy');
+  eq(api.syncStatusPill('synced', 'live'), 'is-ok');
+  eq(api.syncStatusPill('local', 'off'), '');
+});
+
+/* ---- 동기화 엔진 구간을 그대로 읽어 가짜 전송으로 검사한다 ---- */
+const engStart = html.indexOf('var SYNC_URL = ');
+const engStop = html.indexOf('var MACRODROID_SQL');
+if (engStart < 0 || engStop < 0 || engStop < engStart) {
+  console.error('index.html 에서 CLOUD SYNC 엔진 구간을 찾지 못했습니다.');
+  process.exit(2);
+}
+const engineCode = html.slice(engStart, engStop);
+const E = new Function(`${engineCode}\nreturn { createSyncEngine, AUTH_KEY };`)();
+const SYNC_UID = '11111111-2222-4333-8444-555555555555';
+
+function makeSyncEngine(opts) {
+  const o = opts || {};
+  const clockT = Date.parse('2026-12-20T00:00:00.000Z');
+  const session = {
+    access_token: 'token-abc',
+    refresh_token: o.refreshToken === undefined ? '' : o.refreshToken,
+    user_id: SYNC_UID,
+    email: 'a@b.c',
+    token_type: 'bearer',
+    expires_at: o.expiresAt === undefined ? clockT + 3600000 : o.expiresAt,
+    last_synced_at: '2026-12-19T00:00:00.000Z'
+  };
+  const map = { [E.AUTH_KEY]: JSON.stringify(session) };
+  const storage = {
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null),
+    setItem: (k, v) => { map[k] = String(v); },
+    removeItem: (k) => { delete map[k]; }
+  };
+  const ctl = { gets: 0, posts: 0, statuses: [] };
+  const data = { version: 1, entries: [] };
+  const transport = {
+    send(sp, cb) {
+      if (String(sp.url).indexOf('/auth/v1/token') >= 0) {
+        setTimeout(() => cb(o.refreshResponse || { ok: false, status: 400, offline: false, data: null }), 0);
+        return;
+      }
+      if (sp.method === 'POST') {
+        ctl.posts += 1;
+        setTimeout(() => cb(o.postResponse || { ok: true, status: 201, data: [] }), 0);
+        return;
+      }
+      ctl.gets += 1;
+      setTimeout(() => cb(o.getResponse || { ok: true, status: 200, data: [] }), 0);
+    }
+  };
+  const engine = E.createSyncEngine({
+    storage,
+    getData: () => data,
+    setData: () => {},
+    isPristine: () => false,
+    onStatus: (s) => { ctl.statuses.push(s); },
+    transport,
+    realtime: false,
+    now: () => new Date(clockT),
+    delay: 5,
+    pullEvery: 100000
+  });
+  return { engine, ctl };
+}
+const syncNowErr = (engine) => new Promise((resolve) => engine.syncNow((err) => resolve(err)));
+
+await asyncCheck('토큰 갱신 실패(res.auth === true) → status auth · 재로그인 필요', async () => {
+  const { engine } = makeSyncEngine({
+    expiresAt: Date.parse('2026-12-19T00:00:00.000Z'), refreshToken: 'refresh-bad'
+  });
+  const err = await syncNowErr(engine);
+  eq([err.auth, err.offline, err.status], [true, false, 0], '오류 정보');
+  eq(engine.getStatus(), 'auth', '엔진 상태');
+  eq(api.syncStatusText(engine.getStatus(), 'off'), '재로그인 필요', '표시 이름');
+});
+
+await asyncCheck('HTTP 401 → status auth · 재로그인 필요 (오프라인 대기 아님)', async () => {
+  const { engine } = makeSyncEngine({ getResponse: { ok: false, status: 401, offline: false, data: { message: 'JWT expired' } } });
+  const err = await syncNowErr(engine);
+  eq([err.auth, err.offline, err.status], [true, false, 401], '오류 정보');
+  eq(engine.getStatus(), 'auth', '엔진 상태');
+  eq(api.syncStatusText(engine.getStatus(), 'off'), '재로그인 필요', '표시 이름');
+  eq(api.syncStatusPill(engine.getStatus(), 'off'), 'is-warn', '배지');
+});
+
+await asyncCheck('HTTP 403 → status auth', async () => {
+  const { engine } = makeSyncEngine({ getResponse: { ok: false, status: 403, offline: false, data: { message: 'forbidden' } } });
+  const err = await syncNowErr(engine);
+  eq([err.auth, err.offline, err.status], [true, false, 403], '오류 정보');
+  eq(engine.getStatus(), 'auth', '엔진 상태');
+});
+
+await asyncCheck('저장(push) 401 → status auth', async () => {
+  const { engine, ctl } = makeSyncEngine({ postResponse: { ok: false, status: 401, offline: false, data: { message: 'JWT expired' } } });
+  engine.touch();
+  for (let i = 0; i < 100 && ctl.posts < 1; i++) await sleep(10);
+  await sleep(20);
+  eq(ctl.posts, 1, '올리기 시도 횟수');
+  eq(engine.getStatus(), 'auth', '엔진 상태');
+  eq(api.syncStatusText(engine.getStatus(), 'off'), '재로그인 필요', '표시 이름');
+  engine.stopRealtime();
+});
+
+await asyncCheck('실제 오프라인(res.offline === true) → status pending · 오프라인 대기', async () => {
+  const { engine } = makeSyncEngine({ getResponse: { ok: false, status: 0, offline: true, data: null } });
+  const err = await syncNowErr(engine);
+  eq([!!err.auth, err.offline], [false, true], '오류 정보');
+  eq(engine.getStatus(), 'pending', '엔진 상태');
+  eq(api.syncStatusText(engine.getStatus(), 'off'), '오프라인 대기', '표시 이름');
+  eq(api.syncStatusPill(engine.getStatus(), 'off'), 'is-warn', '배지');
+});
+
+await asyncCheck('일시적 서버 오류(500) → 기존처럼 status pending', async () => {
+  const { engine } = makeSyncEngine({ getResponse: { ok: false, status: 500, offline: false, data: {} } });
+  const err = await syncNowErr(engine);
+  eq([!!err.auth, err.offline, err.status], [false, false, 500], '오류 정보');
+  eq(engine.getStatus(), 'pending', '엔진 상태');
+});
+
 /* ---------------- 결과 ---------------- */
 if (failures.length) {
   console.error(`✗ ${failures.length}건 실패 (통과 ${passed}건)`);
   failures.forEach((f) => console.error('  · ' + f));
   process.exit(1);
 }
-console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용·화면 테마)`);
+console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용·화면 테마·동기화 상태 구분)`);

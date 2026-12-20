@@ -1088,7 +1088,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.44';
+var APP_VERSION = '2.45';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1418,6 +1418,26 @@ function resolveThemeFor(mode, systemDark){
   if (m === 'dark') return 'dark';
   if (m === 'light') return 'light';
   return systemDark ? 'dark' : 'light';
+}
+/* 동기화 상태 이름·배지 (v2.45) — 로그인 토큰 만료('auth')를 실제 오프라인('pending')과 구분한다. */
+var SYNC_LABEL = { local:'로컬 저장', syncing:'동기화 중…', synced:'동기화됨 ✓', pending:'오프라인 대기', auth:'재로그인 필요' };
+function syncStatusText(st, rt){
+  if (st === 'syncing') return SYNC_LABEL.syncing;
+  if (st === 'pending') return SYNC_LABEL.pending;
+  if (st === 'auth') return SYNC_LABEL.auth;
+  if (rt === 'live') return '실시간 연결됨';
+  if (rt === 'connecting') return '연결 중…';
+  if (rt === 'error') return '재연결 중…';
+  return SYNC_LABEL[st] || '로컬 저장';
+}
+function syncStatusPill(st, rt){
+  if (st === 'pending' || st === 'auth') return 'is-warn';
+  if (st === 'syncing') return 'is-on is-busy';
+  if (rt === 'live') return 'is-ok';
+  if (rt === 'connecting') return 'is-on is-busy';
+  if (rt === 'error') return 'is-warn';
+  if (st === 'synced') return 'is-ok';
+  return '';
 }
 /* ===== @test-pure:end ===== */
 
@@ -3594,6 +3614,10 @@ function createSyncEngine(options){
     if (!res || res.offline) return '인터넷 연결을 확인해 주세요.';
     return authErrorText(res.status, errorMessage(res)) || '잠시 뒤에 다시 시도해 주세요.';
   }
+  /* v2.45 — 토큰 만료·갱신 실패(로그인 필요)를 실제 오프라인과 구분한다 */
+  function isAuthFailure(res){
+    return !!(res && (res.auth || res.status === 401 || res.status === 403));
+  }
 
   function refresh(cb){
     if (!session || !session.refresh_token) { cb({ code:'no-refresh' }); return; }
@@ -3659,7 +3683,10 @@ function createSyncEngine(options){
     if (!data) { cb({ code:'no-data' }); return; }
     var ts = nowIso();
     authed(upsertSpec(data, ts), function(res){
-      if (!res.ok){ setStatus('pending'); cb({ code:'push-failed', offline: !!res.offline, status: res.status }); return; }
+      if (!res.ok){
+        if (isAuthFailure(res)){ setStatus('auth'); stopRealtime(); cb({ code:'push-failed', auth:true, offline:false, status: res.status }); return; }
+        setStatus('pending'); cb({ code:'push-failed', offline: !!res.offline, status: res.status }); return;
+      }
       dirty = false;
       session.last_synced_at = ts; saveSession();
       setStatus('synced');
@@ -3673,7 +3700,10 @@ function createSyncEngine(options){
     setStatus('syncing');
     lastPullAt = nowMs();
     authed(pullSpec(), function(res){
-      if (!res.ok){ setStatus('pending'); cb({ code:'pull-failed', offline: !!res.offline, status: res.status }); return; }
+      if (!res.ok){
+        if (isAuthFailure(res)){ setStatus('auth'); stopRealtime(); cb({ code:'pull-failed', auth:true, offline:false, status: res.status }); return; }
+        setStatus('pending'); cb({ code:'pull-failed', offline: !!res.offline, status: res.status }); return;
+      }
       var rows = Array.isArray(res.data) ? res.data : [];
       var remote = rows.length && rows[0] ? { data: rows[0].data, updated_at: rows[0].updated_at } : null;
       var action = planSync(remote, {
@@ -4431,7 +4461,7 @@ function cardAlertBodyTemplate(token){
   /* ================= cloud sync (UI) ================= */
   var SYNC_BANNER_KEY = 'jinhyun.ledger.sync.banner.v1';
   var ENTRY_VIEW_KEY = 'jinhyun.ledger.entryView.v1';
-  var SYNC_LABEL = { local:'로컬 저장', syncing:'동기화 중…', synced:'동기화됨 ✓', pending:'오프라인 대기' };
+  /* v2.45 — SYNC_LABEL · syncStatusText · syncStatusPill 은 @test-pure 구간(순수 계산)에 있다. */
   var syncBusy = false;
   var lastSyncEmail = '';
 
@@ -4472,25 +4502,10 @@ function cardAlertBodyTemplate(token){
   }
   function syncLabel(){
     if (!syncLogged()) return '로컬 저장';
-    var st = syncStatusKey();
-    var rt = syncRealtimeState();
-    if (st === 'syncing') return '동기화 중…';
-    if (st === 'pending') return '오프라인 대기';
-    if (rt === 'live') return '실시간 연결됨';
-    if (rt === 'connecting') return '연결 중…';
-    if (rt === 'error') return '재연결 중…';
-    return SYNC_LABEL[st] || '로컬 저장';
+    return syncStatusText(syncStatusKey(), syncRealtimeState());
   }
   function syncPillClass(){
-    var s = syncStatusKey();
-    var rt = syncRealtimeState();
-    if (s === 'pending') return 'is-warn';
-    if (s === 'syncing') return 'is-on is-busy';
-    if (rt === 'live') return 'is-ok';
-    if (rt === 'connecting') return 'is-on is-busy';
-    if (rt === 'error') return 'is-warn';
-    if (s === 'synced') return 'is-ok';
-    return '';
+    return syncStatusPill(syncStatusKey(), syncRealtimeState());
   }
   function fmtSyncTime(iso){
     if (!iso) return '-';
@@ -4559,9 +4574,11 @@ function cardAlertBodyTemplate(token){
         '<div class="hint" style="margin-top:9px">' +
           (syncLabel() === '오프라인 대기'
             ? '연결이 되면 자동으로 다시 시도합니다. 기록은 이 기기에 그대로 남아 있어요.'
-            : (syncLabel() === '실시간 연결됨'
-              ? '다른 기기에서 바뀐 내용이 실시간으로 바로 반영됩니다.'
-              : '다른 기기에서 같은 계정으로 로그인하면 자동으로 맞춰집니다.')) +
+            : (syncLabel() === '재로그인 필요'
+              ? '로그인이 만료됐어요. 로그아웃 후 다시 로그인하면 동기화가 이어집니다.'
+              : (syncLabel() === '실시간 연결됨'
+                ? '다른 기기에서 바뀐 내용이 실시간으로 바로 반영됩니다.'
+                : '다른 기기에서 같은 계정으로 로그인하면 자동으로 맞춰집니다.'))) +
         '</div>' +
       '</div></div>';
   }
@@ -4647,8 +4664,8 @@ function cardAlertBodyTemplate(token){
       if (err){
         syncRefreshSheet();
         if (err.code === 'busy') toast('지금 동기화 중이에요');
+        else if (err.auth || err.status === 401 || err.status === 403) toast('로그인이 만료됐어요 · 설정에서 다시 로그인해 주세요');
         else if (err.offline) toast('오프라인 상태예요 · 연결되면 자동으로 다시 시도합니다');
-        else if (err.status === 401 || err.status === 403) toast('동기화 권한이 없어요 · 로그아웃 후 다시 로그인해 보세요');
         else toast('동기화하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
         return;
       }
