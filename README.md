@@ -73,7 +73,8 @@
 - **원인별 상태 표시** — 클라우드 동기화 실패가 로그인 토큰 만료·갱신 실패(`res.auth === true` 또는 HTTP 401·403)이면 `SYNC_LABEL.auth` **`재로그인 필요`** 경고 배지로 표시하고, 실제 네트워크 끊김이나 일시적 서버 오류만 **`오프라인 대기`**로 남깁니다.
 - 토큰 만료 시 실시간 WebSocket 재연결 루프를 멈추고(`stopRealtime()`), 설정 › ☁ 클라우드 동기화의 안내 문구도 `로그인이 만료됐어요. 로그아웃 후 다시 로그인하면 동기화가 이어집니다.`로 바뀝니다.
 - `지금 동기화`가 토큰 만료·권한 오류로 실패하면 `로그인이 만료됐어요 · 설정에서 다시 로그인해 주세요` 토스트를 띄웁니다.
-- 검사: `node tools/test-web-logic.mjs`(58, +8 — 상태 이름·배지 2 · 엔진 6: `res.auth`·401·403·저장 401 → `auth`, 실제 오프라인·500 → `pending`) · `node tools/test-realtime.mjs`(15) · `node tools/test-card-parser.mjs`(9)
+- **리프레시 토큰 단일 갱신 큐(single-flight)** — `refresh(cb)`가 이미 진행 중이면 새 네트워크 요청을 보내지 않고 `refreshWaiters`에 대기했다가 같은 결과를 모두에게 한 번에 전달합니다. 동시에 여러 `withToken()`이 불려도 `refresh_token`이 한 번만 나가므로 Supabase Refresh Token Reuse Detection으로 세션이 폐기되는 일을 막습니다.
+- 검사: `node tools/test-web-logic.mjs`(60, +10 — 상태 이름·배지 2 · 엔진 6: `res.auth`·401·403·저장 401 → `auth`, 실제 오프라인·500 → `pending` · 단일 갱신 큐 2: `withToken` 3개 동시 호출 → 갱신 요청 1번·모두 새 토큰 / 실패도 1번·같은 오류) · `node tools/test-realtime.mjs`(15) · `node tools/test-card-parser.mjs`(9)
 
 ## Pretendard 자체 호스팅 · 화면 테마 (v2.44)
 

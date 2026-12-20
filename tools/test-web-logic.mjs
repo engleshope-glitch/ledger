@@ -315,12 +315,14 @@ function makeSyncEngine(opts) {
     setItem: (k, v) => { map[k] = String(v); },
     removeItem: (k) => { delete map[k]; }
   };
-  const ctl = { gets: 0, posts: 0, statuses: [] };
+  const ctl = { gets: 0, posts: 0, refreshes: 0, statuses: [] };
   const data = { version: 1, entries: [] };
   const transport = {
     send(sp, cb) {
       if (String(sp.url).indexOf('/auth/v1/token') >= 0) {
-        setTimeout(() => cb(o.refreshResponse || { ok: false, status: 400, offline: false, data: null }), 0);
+        ctl.refreshes += 1;
+        setTimeout(() => cb(o.refreshResponse || { ok: false, status: 400, offline: false, data: null }),
+          o.refreshDelay === undefined ? 5 : o.refreshDelay);
         return;
       }
       if (sp.method === 'POST') {
@@ -399,6 +401,50 @@ await asyncCheck('일시적 서버 오류(500) → 기존처럼 status pending',
   const err = await syncNowErr(engine);
   eq([!!err.auth, err.offline, err.status], [false, false, 500], '오류 정보');
   eq(engine.getStatus(), 'pending', '엔진 상태');
+});
+
+await asyncCheck('만료된 토큰으로 withToken 3개 동시 호출 → refresh 요청은 딱 1번, 모두 새 토큰', async () => {
+  const { engine, ctl } = makeSyncEngine({
+    expiresAt: Date.parse('2026-12-19T00:00:00.000Z'), refreshToken: 'refresh-ok', refreshDelay: 15,
+    refreshResponse: {
+      ok: true, status: 200, offline: false,
+      data: {
+        access_token: 'token-new', refresh_token: 'refresh-new', expires_in: 3600,
+        token_type: 'bearer', user: { id: SYNC_UID, email: 'a@b.c' }
+      }
+    }
+  });
+  const out = await new Promise((resolve) => {
+    const res = [];
+    let done = 0;
+    for (let i = 0; i < 3; i++) {
+      engine.withToken((err, token) => {
+        res[i] = { err: err || null, token };
+        if (++done === 3) resolve(res);
+      });
+    }
+  });
+  eq(ctl.refreshes, 1, '갱신 요청 횟수');
+  eq(out.map((r) => r.err), [null, null, null], '오류');
+  eq(out.map((r) => r.token), ['token-new', 'token-new', 'token-new'], '받은 토큰');
+});
+
+await asyncCheck('갱신 실패해도 동시 호출은 요청 1번 · 모두 같은 오류', async () => {
+  const { engine, ctl } = makeSyncEngine({
+    expiresAt: Date.parse('2026-12-19T00:00:00.000Z'), refreshToken: 'refresh-bad', refreshDelay: 15
+  });
+  const out = await new Promise((resolve) => {
+    const res = [];
+    let done = 0;
+    for (let i = 0; i < 3; i++) {
+      engine.withToken((err, token) => {
+        res[i] = { code: err && err.code, token: token || null };
+        if (++done === 3) resolve(res);
+      });
+    }
+  });
+  eq(ctl.refreshes, 1, '갱신 요청 횟수');
+  eq(out.map((r) => r.code), ['refresh-failed', 'refresh-failed', 'refresh-failed'], '오류 코드');
 });
 
 /* ---------------- 결과 ---------------- */

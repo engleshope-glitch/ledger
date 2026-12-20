@@ -3619,15 +3619,28 @@ function createSyncEngine(options){
     return !!(res && (res.auth || res.status === 401 || res.status === 403));
   }
 
+  /* v2.45 — 리프레시 토큰 회전(reuse detection) 보호: refresh 는 한 번에 하나만 보낸다.
+     이미 진행 중이면 새 요청을 보내지 않고 대기했다가 끝난 뒤 같은 결과를 모두에게 전한다. */
+  var refreshing = false;
+  var refreshWaiters = null;
   function refresh(cb){
     if (!session || !session.refresh_token) { cb({ code:'no-refresh' }); return; }
+    if (refreshing){ refreshWaiters.push(cb); return; }
+    refreshing = true;
+    refreshWaiters = [cb];
+    function finish(err){
+      refreshing = false;
+      var q = refreshWaiters || [];
+      refreshWaiters = null;
+      for (var i = 0; i < q.length; i++){ try { q[i](err); } catch (e) {} }
+    }
     send(buildRequest('/auth/v1/token?grant_type=refresh_token', {
       method:'POST', body:{ refresh_token: session.refresh_token }
     }), function(res){
-      if (!res.ok || !res.data || !res.data.access_token) { cb({ code:'refresh-failed', status: res.status }); return; }
+      if (!res.ok || !res.data || !res.data.access_token) { finish({ code:'refresh-failed', status: res.status }); return; }
       var next = authSessionFrom(res.data, session);
-      if (!next) { cb({ code:'refresh-failed' }); return; }
-      session = next; saveSession(); cb(null);
+      if (!next) { finish({ code:'refresh-failed' }); return; }
+      session = next; saveSession(); finish(null);
     });
   }
   function withToken(cb, tried){
@@ -4008,7 +4021,8 @@ function createSyncEngine(options){
     currentSession: currentSession,
     buildRequest: buildRequest,
     pullSpec: pullSpec,
-    upsertSpec: upsertSpec
+    upsertSpec: upsertSpec,
+    withToken: withToken
   };
 }
 
