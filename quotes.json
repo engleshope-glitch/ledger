@@ -1,12 +1,12 @@
 {
-  "updatedAt": "2026-12-21T15:50:51+09:00",
-  "usdKrw": 1332.9,
+  "updatedAt": "2026-12-22T06:33:10+09:00",
+  "usdKrw": 1335.0,
   "quotes": {
     "005930": {
-      "price": 185600,
+      "price": 186200,
       "currency": "KRW",
       "name": "삼성전자",
-      "changeRate": 4.21
+      "changeRate": 4.55
     },
     "458730": {
       "price": 14465,
@@ -18,7 +18,7 @@
       "price": 34.19,
       "currency": "USD",
       "name": "Schwab US Dividend Equity ETF",
-      "changeRate": 1.48
+      "changeRate": 0.0
     },
     "161510": {
       "price": 21370,
