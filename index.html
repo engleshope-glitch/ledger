@@ -1088,7 +1088,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.45';
+var APP_VERSION = '2.46';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -3082,22 +3082,30 @@ function normalizeData(raw){
   }
   if (Array.isArray(raw.fixed)){
     d.fixed = raw.fixed.filter(function(f){ return f && f.name; }).map(function(f){
-      return {
+      var out = {
         id: f.id || uid(), name: String(f.name).slice(0,30),
         category: f.category || '생활비', amount: Math.round(Number(f.amount)||0),
         day: Math.min(31, Math.max(1, Number(f.day) || 1)), method: f.method || '자동이체',
         account: f.account || '', active: f.active !== false, note: f.note || ''
       };
+      /* v2.46 — 카드 알림 매칭 키워드(쉼표 구분). 비어 있으면 키를 만들지 않아 예전 데이터와 모양이 같다 */
+      var fkw = String(f.matchKeywords || '').trim().slice(0, 120);
+      if (fkw) out.matchKeywords = fkw;
+      return out;
     });
   }
   if (Array.isArray(raw.subs)){
     d.subs = raw.subs.filter(function(s){ return s && s.name; }).map(function(s){
-      return {
+      var out = {
         id: s.id || uid(), name: String(s.name).slice(0,30), category: '구독',
         amount: Math.round(Number(s.amount)||0),
         day: Math.min(31, Math.max(1, Number(s.day) || 1)), method: s.method || '현대카드',
         account: s.account || '', active: s.active !== false, note: s.note || ''
       };
+      /* v2.46 — 카드 알림 매칭 키워드(쉼표 구분) */
+      var skw = String(s.matchKeywords || '').trim().slice(0, 120);
+      if (skw) out.matchKeywords = skw;
+      return out;
     });
   }
   if (Array.isArray(raw.installments)){
@@ -4344,6 +4352,140 @@ function cardAlertIsDuplicate(cand, entries){
   return false;
 }
 
+/* v2.46 — 구독·고정지출과 겹치는 카드 결제 알림 건너뛰기.
+   구독(data.subs)·고정지출(data.fixed)은 결산(computeCycle)에 매 주기 자동으로 합산되므로,
+   같은 결산 주기·같은 금액으로 카드 알림까지 내역(entries)에 들어가면 지출이 두 번 잡힌다.
+   김진현님 확정("아예 건너뛰기")에 따라 겹치는 알림은 entries 에 넣지 않고 skipped 로 보낸다.
+   - 결산 주기: 알림 날짜의 결산 주기(cycleKeyForDate)에 recurringInCycle 이 true
+   - 금액: 활성 항목(active !== false)의 금액과 같을 때 (0원 이하 제외)
+   - 이름: 공백·특수문자 제거·소문자화한 이름 ↔ 가맹점(메모) 부분 일치, 내장 한/영 별칭,
+     사용자가 항목에 적어 둔 '카드 알림 매칭 키워드'(matchKeywords, 쉼표 구분) */
+var CARD_RECURRING_ALIAS_GROUPS = [
+  ['넷플릭스', 'netflix'],
+  ['유튜브', 'youtube', '유튜브프리미엄', 'youtubepremium', '유튜브뮤직', 'youtubemusic'],
+  ['스포티파이', 'spotify'],
+  ['애플', 'apple', '아이클라우드', 'icloud', '애플뮤직', 'applemusic', '애플티비', 'appletv', '애플원', 'appleone'],
+  ['구글', 'google', '구글원', 'googleone', '구글드라이브', 'googledrive', '구글플레이', 'googleplay'],
+  ['디즈니', 'disney', '디즈니플러스', 'disneyplus'],
+  ['티빙', 'tving'],
+  ['웨이브', 'wavve'],
+  ['왓챠', 'watcha'],
+  ['쿠팡', 'coupang', '쿠팡플레이', 'coupangplay', '쿠팡와우', 'coupangwow'],
+  ['네이버', 'naver', '네이버플러스', 'naverplus', '네이버멤버십'],
+  ['배민', 'baemin', '배달의민족', '우아한형제들', 'woowahan'],
+  ['멜론', 'melon', '카카오뮤직'],
+  ['지니뮤직', 'genie', '지니'],
+  ['챗지피티', 'chatgpt', 'openai', '오픈에이아이'],
+  ['클로드', 'claude', '앤트로픽', 'anthropic'],
+  ['마이크로소프트', 'microsoft', 'ms365', '오피스365', 'office365'],
+  ['어도비', 'adobe', 'creativecloud'],
+  ['노션', 'notion']
+];
+function cardRecurringNorm(s){
+  return String(s == null ? '' : s).toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+}
+/* 항목 이름이 별칭 묶음에 걸리면 그 묶음의 모든 이름을 돌려준다 (넷플릭스 ↔ netflix 등) */
+function cardRecurringAliasTokens(name){
+  var n = cardRecurringNorm(name), out = [];
+  if (!n) return out;
+  for (var i = 0; i < CARD_RECURRING_ALIAS_GROUPS.length; i++){
+    var g = CARD_RECURRING_ALIAS_GROUPS[i], hit = false;
+    for (var j = 0; j < g.length; j++){
+      var t = cardRecurringNorm(g[j]);
+      if (!t) continue;
+      if (n === t || (t.length >= 2 && n.indexOf(t) >= 0) || (n.length >= 2 && t.indexOf(n) >= 0)){ hit = true; break; }
+    }
+    if (!hit) continue;
+    for (var k = 0; k < g.length; k++){
+      var nt = cardRecurringNorm(g[k]);
+      if (nt && out.indexOf(nt) < 0) out.push(nt);
+    }
+  }
+  return out;
+}
+function cardRecurringNameMatches(item, hayNorm){
+  if (!item || !hayNorm) return false;
+  var nameNorm = cardRecurringNorm(item.name);
+  if (nameNorm.length >= 2 && hayNorm.indexOf(nameNorm) >= 0) return true;
+  var toks = cardRecurringAliasTokens(item.name);
+  for (var i = 0; i < toks.length; i++){
+    if (toks[i].length >= 2 && hayNorm.indexOf(toks[i]) >= 0) return true;
+  }
+  var kw = String(item.matchKeywords || '').split(/[,，、\n]+/);
+  for (var j = 0; j < kw.length; j++){
+    var t = cardRecurringNorm(kw[j]);
+    if (t.length >= 2 && hayNorm.indexOf(t) >= 0) return true;
+  }
+  return false;
+}
+/* 알림 1건이 활성 구독·고정지출과 겹치는지.
+   겹치면 { skipReason:'recurring', kind, label, matchedName, matchedId, cycleKey }, 아니면 null */
+function cardAlertRecurringMatch(p, e, data){
+  if (!p || !p.ok || !e || !data) return null;
+  var amt = Math.round(Number(e.amount) || 0);
+  if (!(amt > 0)) return null;
+  var d = dateFromYmd(e.date);
+  if (!d) return null;
+  var key = cycleKeyForDate(d);
+  if (!recurringInCycle(data, key, e.date)) return null;
+  var hay = cardRecurringNorm(String(e.memo || '') + ' ' + String(p.merchant || ''));
+  var lists = [
+    { kind:'sub', label:'구독', items: data.subs || [] },
+    { kind:'fixed', label:'고정지출', items: data.fixed || [] }
+  ];
+  for (var li = 0; li < lists.length; li++){
+    var arr = lists[li].items;
+    for (var i = 0; i < arr.length; i++){
+      var it = arr[i];
+      if (!it || it.active === false) continue;
+      if (Math.round(Number(it.amount) || 0) !== amt) continue;
+      if (!cardRecurringNameMatches(it, hay)) continue;
+      return {
+        skipReason:'recurring', kind: lists[li].kind, label: lists[li].label,
+        matchedName: String(it.name || ''), matchedId: String(it.id || ''), cycleKey: key
+      };
+    }
+  }
+  return null;
+}
+function cardAlertSkipCopy(p, reason, extra){
+  var o = {};
+  Object.keys(p || {}).forEach(function(k){ o[k] = p[k]; });
+  o.skipReason = reason;
+  if (extra) Object.keys(extra).forEach(function(k){ o[k] = extra[k]; });
+  return o;
+}
+/* 알림 1건의 건너뜀 사유 — 파서 테스트·붙여넣기 화면에서 planCardAlerts 와 같은 기준으로 보여 준다. */
+function cardAlertSkipCheck(p, data, existing){
+  if (!p || !p.ok) return null;
+  var e = cardAlertEntry(p, data);
+  var list = existing || (data && data.entries) || [];
+  if (cardAlertIsDuplicate(e, list)) return cardAlertSkipCopy(p, 'duplicate');
+  var rec = cardAlertRecurringMatch(p, e, data);
+  if (rec) return cardAlertSkipCopy(p, 'recurring', {
+    matchedName: rec.matchedName, recurringKind: rec.kind, recurringLabel: rec.label
+  });
+  return null;
+}
+/* 토스트용 건너뜀 요약 — '구독·고정지출 중복으로 건너뜀' 를 따로 세어 알려 준다 */
+function cardAlertSkipSummary(skipped){
+  var list = skipped || [];
+  if (!list.length) return '';
+  var recur = list.filter(function(p){ return p && p.skipReason === 'recurring'; });
+  var parts = [];
+  if (recur.length){
+    var names = recur.map(function(p){ return String(p.matchedName || ''); }).filter(Boolean);
+    var nameText = '';
+    if (names.length){
+      nameText = ' (' + names.slice(0, 2).join(', ') + (names.length > 2 ? ' 외 ' + (names.length - 2) + '건' : '') + ')';
+    }
+    parts.push('구독·고정지출 중복으로 건너뜀 ' + recur.length + '건' + nameText);
+  }
+  var rest = list.length - recur.length;
+  if (rest > 0) parts.push(rest + '건 건너뜀');
+  return ' · ' + parts.join(' · ');
+}
+
 /* 해석한 알림들 → { add:[내역], skipped:[해석 결과] }. 들어온 시간 순서로 본다. */
 function planCardAlerts(parsed, data){
   var existing = (data && data.entries) || [];
@@ -4356,7 +4498,16 @@ function planCardAlerts(parsed, data){
     var p = list[i];
     if (!p || !p.ok){ skipped.push(p); continue; }
     var e = cardAlertEntry(p, data);
-    if (cardAlertIsDuplicate(e, existing) || cardAlertIsDuplicate(e, add)){ skipped.push(p); continue; }
+    if (cardAlertIsDuplicate(e, existing) || cardAlertIsDuplicate(e, add)){
+      skipped.push(cardAlertSkipCopy(p, 'duplicate')); continue;
+    }
+    var rec = cardAlertRecurringMatch(p, e, data);
+    if (rec){
+      skipped.push(cardAlertSkipCopy(p, 'recurring', {
+        matchedName: rec.matchedName, recurringKind: rec.kind, recurringLabel: rec.label
+      }));
+      continue;
+    }
     add.push(e);
   }
   return { add: add, skipped: skipped };
@@ -4870,7 +5021,15 @@ function cardAlertBodyTemplate(token){
       return '<div class="hint" style="color:var(--warn-fg)">넣지 않아요 · ' + esc(p.reason || '알 수 없는 알림') +
         (p.amount ? ' (금액 ' + won(p.amount) + '원)' : '') + '</div>';
     }
-    return '<div class="sc-row"><span>금액</span><b>' + won(p.amount) + '원</b></div>' +
+    var skipHtml = '';
+    if (p.skipReason === 'duplicate'){
+      skipHtml = '<div class="hint" style="color:var(--warn-fg)">이미 넣은 내역과 같아 건너뜀 (같은 날짜·금액, 3분 안)</div>';
+    } else if (p.skipReason === 'recurring'){
+      skipHtml = '<div class="hint" style="color:var(--warn-fg)">구독·고정지출 중복으로 건너뜀 · <b>' + esc(p.matchedName || '') + '</b>' +
+        (p.recurringLabel ? ' (' + esc(p.recurringLabel) + ')' : '') + '에 이미 포함돼 있어요</div>';
+    }
+    return skipHtml +
+      '<div class="sc-row"><span>금액</span><b>' + won(p.amount) + '원</b></div>' +
       '<div class="sc-row"><span>분류</span><b>' + esc(p.category) + '</b></div>' +
       '<div class="sc-row"><span>결제수단</span><b>' + esc(p.method || '기타') + '</b></div>' +
       '<div class="sc-row"><span>가맹점(메모)</span><b>' + esc(p.merchant || '-') + '</b></div>' +
@@ -4888,6 +5047,8 @@ function cardAlertBodyTemplate(token){
       return;
     }
     var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
+    var skip = cardAlertSkipCheck(p, state.data);
+    if (skip) p = skip;
     box.innerHTML = cardParseResultHtml(p);
   }
 
@@ -4961,11 +5122,11 @@ function cardAlertBodyTemplate(token){
       if (Sync && Sync.isLoggedIn()) Sync.syncNow(function(){});
     }
     markCardInbox(ids);
+    var skipText = cardAlertSkipSummary(plan.skipped);
     if (plan.add.length){
-      toast('⚡ 카드 알림 ' + plan.add.length + '건 자동 입력했어요' +
-        (plan.skipped.length ? ' · ' + plan.skipped.length + '건 건너뜀' : ''));
+      toast('⚡ 카드 알림 ' + plan.add.length + '건 자동 입력했어요' + skipText);
     } else if (opts && opts.manual){
-      toast('새로 넣을 알림이 없어요 · ' + plan.skipped.length + '건 건너뜀');
+      toast('새로 넣을 알림이 없어요' + (plan.skipped.length ? skipText : ''));
     }
   }
 
@@ -4998,6 +5159,12 @@ function cardAlertBodyTemplate(token){
     if (!text.trim()){ toast('알림 문구를 붙여넣어 주세요'); return; }
     var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
     if (!p.ok){ toast('자동 입력하지 않는 알림이에요 · ' + (p.reason || '알 수 없는 알림')); return; }
+    /* v2.46 — 활성 구독·고정지출과 같은 주기·금액·이름이면 결산에 이미 합산되므로 채우지 않고 건너뛴다 */
+    var rec = cardAlertRecurringMatch(p, cardAlertEntry(p, state.data), state.data);
+    if (rec){
+      toast('구독·고정지출 중복으로 건너뜀 · ' + (rec.matchedName || rec.label) + ' (' + rec.label + ')에 이미 포함돼 있어요');
+      return;
+    }
     if (state.editingEntry) resetEntryForm(true);
     setTab('input');   /* v2.38 — 붙여넣기로 채운 칸은 기록 탭에 있다 */
     state.entryType = 'expense';
@@ -7608,6 +7775,7 @@ function cardAlertBodyTemplate(token){
       field('결제수단', '<select class="input" id="fMethod">' + methodOptions(f.method) + '</select>') +
       modalAccountField('f', f.method, f.account, '출금 계좌 (선택)', '계좌이체·자동이체면 계좌를 골라 두면 계좌별 결산에 잡힙니다.') +
       field('메모 (선택)', '<input class="input" id="fNote" maxlength="40" placeholder="예: 매월 21일 자동이체" value="' + esc(f.note || '') + '">') +
+      field('카드 알림 매칭 키워드 (쉼표 구분)', '<input class="input" id="fMatchKeywords" maxlength="120" placeholder="예: 삼성생명, 보험료" value="' + esc(f.matchKeywords || '') + '">', '카드 결제 알림의 가맹점 이름이 항목 이름과 달라도, 여기 적은 말이 가맹점에 들어 있으면 같은 금액일 때 자동 입력을 건너뜁니다.') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-fixed">삭제</button>') +
         '<button type="submit" class="btn btn-primary">' + (isNew ? '저장' : '수정 저장') + '</button></div></form>';
@@ -7625,6 +7793,7 @@ function cardAlertBodyTemplate(token){
       '</div>' +
       modalAccountField('s', s.method, s.account, '출금 계좌 (선택)', '계좌이체·자동이체면 계좌를 골라 두면 계좌별 결산에 잡힙니다.') +
       field('메모 (선택)', '<input class="input" id="sNote" maxlength="40" placeholder="예: 가족 요금제" value="' + esc(s.note || '') + '">') +
+      field('카드 알림 매칭 키워드 (쉼표 구분)', '<input class="input" id="sMatchKeywords" maxlength="120" placeholder="예: Netflix, 넷플릭스" value="' + esc(s.matchKeywords || '') + '">', '카드 결제 알림의 가맹점 이름이 서비스 이름과 달라도, 여기 적은 말이 가맹점에 들어 있으면 같은 금액일 때 자동 입력을 건너뜁니다.') +
       '<div class="sheet-divider"></div><div class="btn-row">' +
         (isNew ? '' : '<button type="button" class="btn btn-danger" data-action="delete-sub">삭제</button>') +
         '<button type="submit" class="btn btn-primary">' + (isNew ? '저장' : '수정 저장') + '</button></div></form>';
@@ -8597,7 +8766,7 @@ function cardAlertBodyTemplate(token){
       if (!name) { toast('이름을 입력해 주세요'); return; }
       if (amount <= 0) { toast('금액을 입력해 주세요'); return; }
       var fMethod = g('fMethod').value;
-      var payload = { name:name, category:g('fCategory').value, amount:amount, day:Number(g('fDay').value) || 1, method:fMethod, account:isBankMethod(fMethod) ? g('fAccount').value : '', note:g('fNote').value.trim() };
+      var payload = { name:name, category:g('fCategory').value, amount:amount, day:Number(g('fDay').value) || 1, method:fMethod, account:isBankMethod(fMethod) ? g('fAccount').value : '', note:g('fNote').value.trim(), matchKeywords:g('fMatchKeywords').value.trim() };
       if (m.id) {
         var t = state.data.fixed.find(function(x){ return x.id === m.id; });
         if (t) Object.keys(payload).forEach(function(k){ t[k] = payload[k]; });
@@ -8613,7 +8782,7 @@ function cardAlertBodyTemplate(token){
       if (!sName) { toast('서비스 이름을 입력해 주세요'); return; }
       if (sAmount <= 0) { toast('월 요금을 입력해 주세요'); return; }
       var sMethod = g('sMethod').value;
-      var sp = { name:sName, category:'구독', amount:sAmount, day:Number(g('sDay').value) || 1, method:sMethod, account:isBankMethod(sMethod) ? g('sAccount').value : '', note:g('sNote').value.trim() };
+      var sp = { name:sName, category:'구독', amount:sAmount, day:Number(g('sDay').value) || 1, method:sMethod, account:isBankMethod(sMethod) ? g('sAccount').value : '', note:g('sNote').value.trim(), matchKeywords:g('sMatchKeywords').value.trim() };
       if (m.id) {
         var sx = state.data.subs.find(function(x){ return x.id === m.id; });
         if (sx) Object.keys(sp).forEach(function(k){ sx[k] = sp[k]; });

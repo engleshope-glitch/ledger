@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 가계부 웹 화면의 카드 알림 파서 테스트 (v2.41)
+ * 가계부 웹 화면의 카드 알림 파서 테스트 (v2.46)
  *
- * `index.html` 의 카드 결제 알림 파서 구간을 그대로 읽어
+ * `index.html` 의 카드 결제 알림 파서 구간과 결산 주기·정기 결제 계산 구간을 그대로 읽어
  * Node 에서 평가한 뒤 검사한다. 화면 코드를 복사하지 않으므로 실제 배포되는 함수를 테스트한다.
  * 네이티브(CardAlertParser)와 같은 규칙인지도 이 테스트로 맞춘다.
  *
@@ -22,18 +22,36 @@ if (startAt < 0 || endAt < 0 || endAt < startAt) {
   console.error('index.html 에서 카드 알림 파서 구간을 찾지 못했습니다.');
   process.exit(2);
 }
-const code = html.slice(startAt, endAt);
+const cardCode = html.slice(startAt, endAt);
 
+/* v2.46 — planCardAlerts 가 결산 주기(cycleKeyForDate)·정기 결제(recurringInCycle)를 보므로
+   pad2 부터 data shape(normalizeData 포함)까지의 실제 계산 구간도 함께 읽는다. */
+const helperStart = html.indexOf('function pad2(n)');
+const helperEnd = html.indexOf('/* ---------- 주식');
+if (helperStart < 0 || helperEnd < 0 || helperEnd < helperStart) {
+  console.error('index.html 에서 결산 주기 계산 구간을 찾지 못했습니다.');
+  process.exit(2);
+}
+const helperCode = html.slice(helperStart, helperEnd);
+
+/* 계산 구간이 쓰는 전역 상수만 채운다 (함수 정의는 index.html 것을 그대로 쓴다). */
 const stubs = `
-var DEFAULT_METHODS = ['현대카드','삼성카드','롯데카드','KB국민카드','신한카드','하나카드','삼성월렛'];
-function methodList(data){ return (data && data.meta && data.meta.methods) || DEFAULT_METHODS.slice(); }
-function defaultMeta(){ return { expenseCategories: [{key:'식비'},{key:'생활비'},{key:'기타'}] }; }
-function pad2(n){ return String(n).padStart(2, '0'); }
-function ymd(d){ return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-function uid(){ return 'u' + Math.random().toString(16).slice(2); }
+var window = {};
+var DEFAULT_EXPENSE_CATS = [
+  { key:'생활비', icon:'🏠', color:'#3b82f6' },
+  { key:'식비/카페', icon:'🍚', color:'#f59e0b' },
+  { key:'구독', icon:'🔁', color:'#6366f1' },
+  { key:'기타', icon:'📦', color:'#94a3b8' }
+];
+var DEFAULT_INCOME_CATS = [{ key:'급여', icon:'💼', color:'#0f9d76' }];
+var DEFAULT_METHODS = ['현대카드','삼성카드','롯데카드','KB국민카드','계좌이체','자동이체','네이버페이','현금'];
+var DEFAULT_ACCOUNTS = [];
+var WEEKDAYS = ['일','월','화','수','목','금','토'];
+var CYCLE_START_DAY = 15;
+var CYCLE_START_DAY_DEFAULT = 15;
 `;
 
-const api = new Function(`${stubs}\n${code}\nreturn { parseCardNotification, planCardAlerts, cardAlertAmount, cardAlertMethod, cardAlertMerchant };`)();
+const api = new Function(`${stubs}\n${helperCode}\n${cardCode}\nreturn { parseCardNotification, planCardAlerts, cardAlertEntry, cardAlertRecurringMatch, cardAlertSkipCheck, cardAlertSkipSummary, cardAlertAmount, cardAlertMethod, cardAlertMerchant, normalizeData };`)();
 
 let passed = 0;
 const failures = [];
@@ -94,6 +112,102 @@ check('중복 — 같은 날짜·금액 3분 안', () => {
   const b = parse('현대카드', '', '현대카드 12/02 15:22 스타벅스 12,500원 승인', '2026-12-02T15:22:00+09:00');
   const plan = api.planCardAlerts([a, b], data);
   eq(plan.add.length, 1); eq(plan.skipped.length, 1);
+  eq(plan.skipped[0].skipReason, 'duplicate');
+});
+
+/* ================= v2.46 — 구독·고정지출 중복 건너뛰기 ================= */
+const baseMeta = () => ({ methods: ['현대카드', '삼성카드', 'KB국민카드', '신한카드', '하나카드', '삼성월렛'], expenseCategories: [{ key: '식비' }, { key: '생활비' }, { key: '구독' }, { key: '기타' }], cycleStartDay: 15, startCycle: '' });
+const mkData = (extra = {}) => Object.assign({
+  meta: baseMeta(), entries: [], fixed: [], subs: [], installments: [], accounts: [], adjusts: [], stocks: []
+}, extra);
+const parseWith = (d, body, receivedAt = '2026-12-18T05:20:00.000Z') =>
+  api.parseCardNotification({ app_name: '현대카드', title: '', body, received_at: receivedAt }, d);
+
+check('구독 일치 — 같은 결산 주기·같은 금액·이름이 겹치면 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 넷플릭스 17,000원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped.length, 1, '건너뜀 건수');
+  eq(plan.skipped[0].skipReason, 'recurring', '건너뜀 사유');
+  eq(plan.skipped[0].matchedName, '넷플릭스', '겹친 항목');
+  eq(plan.skipped[0].recurringKind, 'sub', '종류');
+});
+check('고정지출 일치 — 통신비 항목 이름이 가맹점에 들어 있으면 건너뛴다', () => {
+  const d = mkData({ fixed: [{ id: 'f1', name: '통신비', amount: 55000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 10:00 KT 통신비 55,000원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped.length, 1, '건너뜀 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedName, '통신비');
+  eq(plan.skipped[0].recurringKind, 'fixed', '종류');
+});
+check('영문 별칭 — 항목 이름 넷플릭스 ↔ 가맹점 NETFLIX.COM', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 NETFLIX.COM 17,000원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedName, '넷플릭스');
+});
+check('영문 별칭 — 항목 이름 YouTube Premium ↔ 가맹점 Google YouTube', () => {
+  const d = mkData({ subs: [{ id: 's2', name: 'YouTube Premium', amount: 14900, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 09:00 Google YouTube 14,900원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+});
+check('사용자 지정 matchKeywords — 쉼표로 여러 개, 가맹점 이름이 달라도 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's3', name: '음악 구독', amount: 10900, day: 18, method: '현대카드', active: true, matchKeywords: 'melon, genie' }] });
+  const p = parseWith(d, '[현대카드] 12/18 09:00 MELON.COM 10,900원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedName, '음악 구독');
+});
+check('비활성 항목(active === false)은 건너뛰지 않는다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: false }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 넷플릭스 17,000원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1, '추가 건수');
+  eq(plan.skipped.length, 0, '건너뜀 건수');
+});
+check('금액이 다르면 건너뛰지 않는다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 넷플릭스 12,500원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1, '추가 건수');
+  eq(plan.skipped.length, 0, '건너뜀 건수');
+});
+check('가계부 시작 주기보다 앞선 결산 주기의 알림은 건너뛰지 않는다', () => {
+  const d = mkData({ meta: Object.assign(baseMeta(), { startCycle: '2027-01' }), subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 넷플릭스 17,000원 일시불 승인');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1, '추가 건수');
+  eq(plan.skipped.length, 0, '건너뜀 건수');
+});
+check('건너뜀 사유 조회(cardAlertSkipCheck)와 토스트 요약(cardAlertSkipSummary)', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 NETFLIX.COM 17,000원 일시불 승인');
+  const skip = api.cardAlertSkipCheck(p, d);
+  ok(skip, '건너뜀 정보');
+  eq(skip.skipReason, 'recurring');
+  eq(skip.matchedName, '넷플릭스');
+  eq(skip.recurringLabel, '구독');
+  const text = api.cardAlertSkipSummary([skip]);
+  ok(text.indexOf('구독·고정지출 중복으로 건너뜀') >= 0, text);
+  ok(text.indexOf('넷플릭스') >= 0, text);
+});
+check('normalizeData — matchKeywords 를 보존하고 빈 값은 키를 만들지 않는다', () => {
+  const d = api.normalizeData({
+    meta: {}, entries: [],
+    subs: [{ name: '음악 구독', amount: 10900, matchKeywords: ' melon, genie ' }, { name: '기본', amount: 1000 }],
+    fixed: [{ name: '보험료', amount: 30000, matchKeywords: '삼성생명' }]
+  });
+  eq(d.subs[0].matchKeywords, 'melon, genie');
+  ok(!('matchKeywords' in d.subs[1]), '빈 값은 생략');
+  eq(d.fixed[0].matchKeywords, '삼성생명');
 });
 
 console.log(`카드 파서 웹 로직: ${passed}/${passed + failures.length} 통과`);

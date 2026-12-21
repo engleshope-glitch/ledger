@@ -68,6 +68,16 @@
 - 필터를 **`전체`로 두면 예전 달력과 똑같이** 동작합니다(칸 금액·합계·그날 내역 글자까지 동일 — 로컬 QA 로 확인).
 - 결산주기 · 월간 두 보기 모두에서 동작하고, 달력 필터는 저장하지 않습니다(앱을 다시 열면 전체).
 
+## 구독·고정지출 카드 중복 건너뛰기 (v2.46)
+
+- 구독(`data.subs`)·고정지출(`data.fixed`)은 결산(`computeCycle`)에 매 결산 주기 자동으로 합산됩니다. 카드 결제 알림으로 같은 항목이 `entries`에도 들어가면 지출이 두 번 잡히던 문제를 **아예 건너뛰기**로 정리했습니다.
+- `planCardAlerts`가 알림마다 활성 구독·고정지출 항목과 **결산 주기**(`cycleKeyForDate`·`recurringInCycle`) · **금액 일치**(0원 이하 제외) · **이름/키워드 일치**를 확인하고, 겹치면 `entries`에 넣지 않고 `skipped`로 보냅니다(`skipReason: 'recurring'`, `matchedName`, `recurringKind`, `recurringLabel`).
+- **이름 일치** — 공백·특수문자를 지우고 소문자로 바꾼 항목 이름이 가맹점(메모)에 들어 있으면 일치. `넷플릭스↔netflix`, `유튜브↔youtube`, `스포티파이↔spotify`, `애플/아이클라우드↔apple/icloud`, `구글↔google`, `디즈니↔disney`, `티빙↔tving`, `웨이브↔wavve`, `왓챠↔watcha`, `쿠팡↔coupang`, `네이버↔naver`, `배민↔baemin` 같은 한/영 별칭을 내장했습니다.
+- 구독·고정지출 추가/편집 모달에 **`카드 알림 매칭 키워드 (쉼표 구분)`**(`matchKeywords`) 선택 입력칸을 넣어, 가맹점 이름이 항목 이름과 전혀 달라도 사용자가 직접 지정한 키워드로 건너뛸 수 있습니다. 값은 `normalizeData`·JSON 백업·클라우드 동기화에 그대로 남습니다.
+- **안전장치** — `active === false`로 꺼 둔 항목이나 금액이 다른 결제는 건너뛰지 않습니다.
+- 적용 범위 — 자동 입력(`applyCardInboxRows`) · 문자/알림 붙여넣기(`applyPastedCard`) · 설정의 카드 알림 파서 테스트(`runCardParseTest`). 토스트와 파서 테스트 결과에 **`구독·고정지출 중복으로 건너뜀`** 과 겹친 항목 이름을 표시합니다.
+- 검사: `node tools/test-web-logic.mjs`(60) · `node tools/test-realtime.mjs`(15) · `node tools/test-card-parser.mjs`(19, +10 — 구독/고정지출 일치 · 영문 별칭 2 · 사용자 지정 키워드 · 비활성/금액 불일치/시작 주기 이전 미스킵 · 건너뜀 사유·토스트 요약 · `normalizeData` 보존)
+
 ## 토큰 만료·오프라인 상태 구분 (v2.45)
 
 - **원인별 상태 표시** — 클라우드 동기화 실패가 로그인 토큰 만료·갱신 실패(`res.auth === true` 또는 HTTP 401·403)이면 `SYNC_LABEL.auth` **`재로그인 필요`** 경고 배지로 표시하고, 실제 네트워크 끊김이나 일시적 서버 오류만 **`오프라인 대기`**로 남깁니다.
