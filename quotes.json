@@ -1,18 +1,18 @@
 {
-  "updatedAt": "2026-12-24T06:34:14+09:00",
-  "usdKrw": 1339.0,
+  "updatedAt": "2026-12-24T09:34:10+09:00",
+  "usdKrw": 1335.2,
   "quotes": {
     "005930": {
-      "price": 182300,
+      "price": 183900,
       "currency": "KRW",
       "name": "삼성전자",
-      "changeRate": 1.9
+      "changeRate": 1.71
     },
     "458730": {
-      "price": 14630,
+      "price": 14680,
       "currency": "KRW",
       "name": "TIGER 미국배당다우존스",
-      "changeRate": 0.03
+      "changeRate": 0.34
     },
     "SCHD": {
       "price": 34.51,
@@ -21,22 +21,22 @@
       "changeRate": 0.5
     },
     "161510": {
-      "price": 21955,
+      "price": 22140,
       "currency": "KRW",
       "name": "PLUS 고배당주",
-      "changeRate": 2.57
+      "changeRate": 0.84
     },
     "458760": {
-      "price": 10595,
+      "price": 10630,
       "currency": "KRW",
       "name": "TIGER 미국배당다우존스타겟커버드콜2호",
-      "changeRate": 0.19
+      "changeRate": 0.33
     },
     "483280": {
-      "price": 9570,
+      "price": 9790,
       "currency": "KRW",
       "name": "KODEX 미국AI테크TOP10타겟커버드콜",
-      "changeRate": -1.49
+      "changeRate": 2.3
     }
   }
 }
