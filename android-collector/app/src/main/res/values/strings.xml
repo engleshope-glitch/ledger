@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">카드알림 수집기</string>
+    <string name="notification_listener_label">카드알림 수집기 — 카드 결제 알림 감지</string>
+    <string name="notification_listener_description">카드사 앱의 결제 알림을 읽어 가계부에 자동으로 기록합니다.</string>
+
+    <string name="screen_title">카드알림 수집기</string>
+    <string name="screen_intro">가계부 화면은 웹앱으로, 이 앱은 카드 결제 알림만 가계부로 보내요.</string>
+
+    <!-- 수집 상태 -->
+    <string name="section_collect_title">카드 알림 수집</string>
+    <string name="pause_note">일시정지 중 — 알림을 받아도 가계부로 보내지 않아요.</string>
+    <string name="permission_on">알림 접근 권한: 허용됨</string>
+    <string name="permission_off">알림 접근 권한: 꺼짐 — 권한을 허용해야 카드 알림을 읽을 수 있어요</string>
+    <string name="service_connected">알림 서비스 연결됨</string>
+    <string name="service_disconnected">알림 서비스가 아직 연결되지 않았어요 — 권한을 껐다가 다시 켜거나 앱을 다시 열어 주세요.</string>
+    <string name="restricted_setting_warning">Android 13 이상에서는 직접 설치한 APK의 알림 접근이 \'제한된 설정\'으로 막힐 수 있어요. 아래 \'앱 정보 · 제한된 설정\'을 열어 오른쪽 위 ⋮ › 제한된 설정 허용 을 누른 뒤 다시 켜 주세요.</string>
+    <string name="btn_permission_on">알림 접근 권한 (허용됨)</string>
+    <string name="btn_permission_off">알림 접근 권한 설정</string>
+    <string name="btn_app_info">앱 정보 · 제한된 설정</string>
+    <string name="stats_counts">수신 %1$d건 · 보냄 %2$d건 · 대기 %3$d건</string>
+    <string name="last_sent_none">최근 전송: 아직 없음</string>
+    <string name="last_sent_at">최근 전송: %1$s</string>
+    <string name="last_posted_at">최근 받은 알림: %1$s</string>
+    <string name="last_posted_none">최근 받은 알림: —</string>
+    <string name="btn_drain">↻ 대기 중인 결제 다시 보내기</string>
+
+    <!-- 로그인 -->
+    <string name="section_account_title">☁️ 가계부 계정 (클라우드 동기화)</string>
+    <string name="login_state_out">로그인 전이에요 — 가계부 웹앱과 같은 계정으로 로그인하면 자동 기록이 시작돼요.</string>
+    <string name="login_state_in">%1$s 계정으로 로그인됨</string>
+    <string name="hint_email">이메일</string>
+    <string name="hint_password">비밀번호</string>
+    <string name="btn_login">로그인</string>
+    <string name="btn_logout">로그아웃</string>
+    <string name="login_note">비밀번호는 저장하지 않아요. 로그인 토큰만 이 기기에 남습니다.</string>
+    <string name="login_need_both">이메일과 비밀번호를 넣어 주세요</string>
+    <string name="login_signing_in">로그인 중…</string>
+    <string name="login_done">로그인했어요 · 카드 결제가 가계부로 자동 기록됩니다</string>
+    <string name="login_logged_out">로그아웃했어요</string>
+    <string name="drain_running">대기 중인 결제를 보내는 중…</string>
+    <string name="drain_nothing">보낼 결제가 없어요</string>
+    <string name="drain_result">대기 중이던 %1$d건 중 %2$d건을 보냈어요</string>
+    <string name="drain_result_remaining">대기 중이던 %1$d건 중 %2$d건을 보냈어요 · %3$d건은 아직 대기 중</string>
+
+    <!-- 최근 기록 -->
+    <string name="section_logs_title">최근 자동 인식 · 기록</string>
+    <string name="logs_empty">아직 기록이 없어요. 카드로 결제하면 여기에 표시돼요.</string>
+    <string name="log_status_sent">기록됨</string>
+    <string name="log_status_waiting">대기</string>
+    <string name="log_status_skipped">건너뜀</string>
+    <string name="log_fallback_label">카드 알림</string>
+    <string name="log_sub">%1$s · %2$s</string>
+
+    <!-- 웹앱 -->
+    <string name="section_web_title">🌐 가계부 웹앱</string>
+    <string name="section_web_desc">기록 확인·수정은 웹앱(PWA)에서 하세요. 이 앱은 알림 수집만 해요.</string>
+    <string name="btn_open_web">가계부 웹앱 열기</string>
+    <string name="btn_copy_web">웹 주소 복사</string>
+    <string name="web_copied">웹 주소를 복사했어요</string>
+    <string name="web_no_browser">열 수 있는 브라우저가 없어요</string>
+
+    <!-- 동작 설명 -->
+    <string name="section_how_title">이렇게 동작해요</string>
+    <string name="how_1">• 카드사 앱·월렛·문자 앱 알림에서 결제(승인)만 골라 냅니다.</string>
+    <string name="how_2">• 취소·거절·입금·광고 알림은 넣지 않습니다.</string>
+    <string name="how_3">• 같은 날짜·같은 금액이 3분 안에 두 번 오면 1건만 넣습니다.</string>
+    <string name="how_4">• 보낸 결제는 가계부 웹앱을 열 때 지출 내역으로 자동 입력됩니다.</string>
+    <string name="how_5">• 인터넷이 없으면 기기에 쌓아 두었다가 연결되면 다시 보냅니다.</string>
+    <string name="version_footer">카드알림 수집기 %1$s · 가계부 웹앱 v2.47 호환</string>
+</resources>
