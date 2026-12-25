@@ -25,7 +25,9 @@ if (startAt < 0 || endAt < 0 || endAt < startAt) {
 }
 const code = html.slice(startAt, endAt);
 
-const exported = ['budgetPlan', 'searchTokens', 'entrySearchText', 'entryMatchesTokens',
+const exported = ['budgetPlan', 'cleanCategoryBudgets', 'categoryBudgetSum', 'effectiveBudget',
+  'cyclePhase', 'budgetSummary', 'categoryBudgetRows',
+  'searchTokens', 'entrySearchText', 'entryMatchesTokens',
   'filterEntriesBySearch', 'csvText', 'csvNumber', 'csvJoin', 'ledgerCsvHeader',
   'ledgerCsvRow', 'ledgerCsv', 'compactDate', 'manWonShort', 'recurringAppliedBy',
   'themeModeOf', 'resolveThemeFor', 'SYNC_LABEL', 'syncStatusText', 'syncStatusPill'];
@@ -98,6 +100,108 @@ check('지출 음수는 0으로, 예산은 반올림', () => {
 check('예산 1원 — pct 100 이상도 barPct는 100까지', () => {
   const p = api.budgetPlan(5000, 1, 1, 1);
   eq(p.barPct, 100); eq(p.pct, 500000); eq(p.over, true);
+});
+
+/* ================= v2.47 분류별 예산 · 4칸 예산 요약 ================= */
+check('cleanCategoryBudgets — 양수만 반올림, 0·음수·NaN은 뺀다', () => {
+  eq(api.cleanCategoryBudgets({ '식비/카페': 400000.4, '생활비': 0, '기타': -5, '구독': 'abc', '교통/차량': '250000' }),
+    { '식비/카페': 400000, '교통/차량': 250000 });
+});
+check('cleanCategoryBudgets — 없거나 배열·문자열이면 빈 객체', () => {
+  eq(api.cleanCategoryBudgets(undefined), {});
+  eq(api.cleanCategoryBudgets(null), {});
+  eq(api.cleanCategoryBudgets([100]), {});
+  eq(api.cleanCategoryBudgets('x'), {});
+});
+check('cleanCategoryBudgets — knownKeys를 주면 모르는 분류는 뺀다', () => {
+  eq(api.cleanCategoryBudgets({ '식비/카페': 400000, '없는분류': 1000 }, ['식비/카페', '생활비']), { '식비/카페': 400000 });
+  eq(api.cleanCategoryBudgets({ '식비/카페': 400000 }, []), {});
+});
+check('categoryBudgetSum — 양수만 더한다', () => {
+  eq(api.categoryBudgetSum({ a: 100000, b: 250000.4, c: 0, d: -10 }), 350000);
+  eq(api.categoryBudgetSum(null), 0);
+  eq(api.categoryBudgetSum({}), 0);
+});
+check('effectiveBudget — 총 예산이 있으면 그대로, 없으면 분류별 합계로 대신', () => {
+  eq(api.effectiveBudget(1000000, { '식비/카페': 400000 }), { amount: 1000000, fromCategories: false });
+  eq(api.effectiveBudget(0, { '식비/카페': 400000, '생활비': 300000 }), { amount: 700000, fromCategories: true });
+  eq(api.effectiveBudget(0, { '식비/카페': 0 }), { amount: 0, fromCategories: false });
+  eq(api.effectiveBudget(null, null), { amount: 0, fromCategories: false });
+});
+check('cyclePhase — 과거/이번/미래 달 구분', () => {
+  eq(api.cyclePhase('2026-11', '2026-12'), 'past');
+  eq(api.cyclePhase('2026-12', '2026-12'), 'current');
+  eq(api.cyclePhase('2027-01', '2026-12'), 'future');
+  eq(api.cyclePhase('', '2026-12'), 'current');
+});
+check('budgetSummary — 이번 달 중간: 남은 금액·하루 권장(내림)·일평균(반올림)', () => {
+  const s = api.budgetSummary(500000, 1000000, 'current', 30, 16, 15);
+  eq(s.hasBudget, true); eq(s.remain, 500000); eq(s.pct, 50); eq(s.barPct, 50);
+  eq(s.dailyAllowance, 33333); eq(s.dailyAverage, 31250); eq(s.level, 'safe'); eq(s.over, false);
+  eq(s.elapsedDays, 16); eq(s.daysLeft, 15);
+});
+check('budgetSummary — 이번 달 첫날: 경과 1일, 하루 권장 = 예산 ÷ 전체 일수', () => {
+  const s = api.budgetSummary(0, 1000000, 'current', 30, 1, 30);
+  eq(s.dailyAllowance, 33333); eq(s.dailyAverage, 0); eq(s.elapsedDays, 1); eq(s.remain, 1000000);
+});
+check('budgetSummary — 초과 지출: 남은 금액 음수, 강조 단계 over, 하루 권장 0원', () => {
+  const s = api.budgetSummary(1200000, 1000000, 'current', 30, 16, 15);
+  eq(s.remain, -200000); eq(s.over, true); eq(s.level, 'over'); eq(s.pct, 120); eq(s.barPct, 100);
+  eq(s.dailyAllowance, 0); eq(s.dailyAverage, 75000);
+});
+check('budgetSummary — 예산과 똑같이 쓰면 100% 초과 강조, 하루 권장 0원', () => {
+  const s = api.budgetSummary(1000000, 1000000, 'current', 30, 10, 21);
+  eq(s.remain, 0); eq(s.over, true); eq(s.level, 'over'); eq(s.dailyAllowance, 0);
+});
+check('budgetSummary — 80% 이상 warn, 80% 미만 safe', () => {
+  eq(api.budgetSummary(800000, 1000000, 'current', 30, 10, 21).level, 'warn');
+  eq(api.budgetSummary(790000, 1000000, 'current', 30, 10, 21).level, 'safe');
+});
+check('budgetSummary — 과거 달: 하루 권장 없음(–), 일평균은 전체 일수로 나눈다', () => {
+  const s = api.budgetSummary(620000, 1000000, 'past', 30, 5, 10);
+  eq(s.phase, 'past'); eq(s.dailyAllowance, null); eq(s.dailyAverage, 20667);
+  eq(s.elapsedDays, 30); eq(s.daysLeft, 0); eq(s.remain, 380000); eq(s.level, 'safe');
+});
+check('budgetSummary — 미래 달: 하루 권장 = 예산 ÷ 전체 일수, 일평균 없음(–)', () => {
+  const s = api.budgetSummary(0, 900000, 'future', 30, 20, 5);
+  eq(s.phase, 'future'); eq(s.dailyAllowance, 30000); eq(s.dailyAverage, null);
+  eq(s.remain, 900000); eq(s.elapsedDays, 0); eq(s.daysLeft, 30);
+});
+check('budgetSummary — 예산 미설정: hasBudget false, 남은 금액·하루 권장 없음, 일평균은 계산', () => {
+  const s = api.budgetSummary(300000, 0, 'current', 30, 10, 21);
+  eq(s.hasBudget, false); eq(s.level, 'none'); eq(s.budget, 0); eq(s.remain, null);
+  eq(s.dailyAllowance, null); eq(s.dailyAverage, 30000); eq(s.pct, 0);
+  eq(api.budgetSummary(0, 0, 'future', 30, 0, 30).dailyAverage, null);
+  eq(api.budgetSummary(100000, 0, 'past', 30, 30, 0).dailyAverage, 3333);
+});
+check('budgetSummary — 범위 보정: 경과 0은 1로, 남은 일이 기간보다 크면 기간으로', () => {
+  const a = api.budgetSummary(100000, 1000000, 'current', 30, 0, 40);
+  eq(a.elapsedDays, 1); eq(a.daysLeft, 30); eq(a.dailyAverage, 100000); eq(a.dailyAllowance, 30000);
+  const b = api.budgetSummary(-500, 1000000.6, 'current', 30, 10, 21);
+  eq(b.spent, 0); eq(b.budget, 1000001); eq(b.dailyAverage, 0);
+  const c = api.budgetSummary(100, 1000000, 'current', 0, 0, 0);
+  eq(c.daysTotal, 1); eq(c.elapsedDays, 1); eq(c.daysLeft, 0); eq(c.dailyAllowance, 0);
+});
+check('categoryBudgetRows — 사용액·예산·%·단계(80% warn · 100% over), 순서는 분류 설정 순', () => {
+  const rows = api.categoryBudgetRows(
+    { '식비/카페': 400000, '생활비': 500000, '교통/차량': 100000, '구독': 0 },
+    { '식비/카페': 200000, '생활비': 500000, '교통/차량': 85000 },
+    ['생활비', '식비/카페', '교통/차량', '구독']
+  );
+  eq(rows.map((r) => r.key), ['생활비', '식비/카페', '교통/차량']);
+  eq(rows[0].pct, 100); eq(rows[0].level, 'over'); eq(rows[0].remain, 0); eq(rows[0].barPct, 100);
+  eq(rows[1].pct, 50); eq(rows[1].level, 'safe'); eq(rows[1].remain, 200000);
+  eq(rows[2].pct, 85); eq(rows[2].level, 'warn'); eq(rows[2].barPct, 85);
+});
+check('categoryBudgetRows — 지출이 예산을 넘으면 over, barPct는 100에서 멈춘다', () => {
+  const rows = api.categoryBudgetRows({ '식비/카페': 100000 }, { '식비/카페': 130000 }, []);
+  eq(rows[0].pct, 130); eq(rows[0].barPct, 100); eq(rows[0].over, true); eq(rows[0].remain, -30000); eq(rows[0].level, 'over');
+});
+check('categoryBudgetRows — 지출 기록이 없는 분류는 0원·safe, 모르는 키는 뒤로', () => {
+  const rows = api.categoryBudgetRows({ '식비/카페': 300000, '새분류': 100000 }, {}, ['식비/카페']);
+  eq(rows.map((r) => r.key), ['식비/카페', '새분류']);
+  eq(rows[0].spent, 0); eq(rows[0].pct, 0); eq(rows[0].level, 'safe'); eq(rows[1].spent, 0);
+  eq(api.categoryBudgetRows(null, null, null), []);
 });
 
 /* ================= 검색 ================= */
@@ -453,4 +557,4 @@ if (failures.length) {
   failures.forEach((f) => console.error('  · ' + f));
   process.exit(1);
 }
-console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·검색·CSV·결제일 당일 적용·화면 테마·동기화 상태 구분)`);
+console.log(`✓ 웹 순수 로직 테스트 ${passed}건 통과 (budgetPlan·분류별 예산·4칸 예산 요약·검색·CSV·결제일 당일 적용·화면 테마·동기화 상태 구분)`);
