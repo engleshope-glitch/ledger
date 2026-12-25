@@ -868,6 +868,48 @@ html[data-theme="dark"] .seg.purchase button.on.impulse{color:#FFB07A}
 .budget-daily.is-over{background:var(--warn-bg);color:var(--warn-fg)}
 .budget-daily.is-over b{color:var(--warn-fg)}
 .budget-pace{margin-top:6px;font-size:12px;color:var(--muted);font-weight:600}
+/* ===== v2.47 — 💰 4칸 예산 요약(월 예산 · 남은 금액 · 하루 권장 · 일평균) · 분류별 예산 ===== */
+.budget-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:2px 0 2px}
+.bs-cell{background:var(--card-3);border:1px solid var(--card-line);border-radius:14px;padding:10px 11px;min-width:0}
+.bs-k{font-size:11px;font-weight:700;color:var(--muted)}
+.bs-v{font-size:15.5px;font-weight:800;letter-spacing:-.03em;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;font-feature-settings:'tnum'}
+.bs-v.is-none{color:var(--muted);font-weight:700}
+.bs-cell.is-neg{background:rgba(240,68,82,.07);border-color:rgba(240,68,82,.18)}
+.bs-cell.is-neg .bs-v{color:var(--neg)}
+html[data-theme="dark"] .bs-cell.is-neg{background:rgba(255,107,117,.12);border-color:rgba(255,107,117,.24)}
+.bs-s{font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px;min-height:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:560px){ .budget-sum{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (max-width:370px){ .bs-v{font-size:14.5px} .bs-cell{padding:9px 9px} }
+.budget-cats{margin-top:12px;padding-top:12px;border-top:1px solid var(--card-line)}
+.bc-sub-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:var(--sub);margin-bottom:2px}
+.bc-sub-h span:last-child{font-size:10.5px;font-weight:600;color:var(--muted)}
+.cbrow{padding:8px 0;border-top:1px solid var(--card-line);margin-top:0}
+.bc-sub-h + .cbrow{border-top:0}
+.cb-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:12.5px}
+.cb-name{font-weight:700;min-width:0}
+.cb-amt{font-weight:700;color:var(--sub);white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum'}
+.cb-amt small{font-size:11px;color:var(--muted);font-weight:600}
+.cb-amt b{font-weight:800;color:var(--text);margin-left:2px}
+.cb-bar{height:7px;border-radius:999px;background:var(--card-2);overflow:hidden;margin-top:6px}
+.cb-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--pos),#37D0A7);transition:width .25s}
+.cbrow.warn .cb-bar i,.catbud.warn .cb-bar i{background:linear-gradient(90deg,#F5A524,#FFC65C)}
+.cbrow.warn .cb-amt b,.catbud.warn .cb-amt b{color:var(--warn-fg)}
+.cbrow.over .cb-bar i,.catbud.over .cb-bar i{background:linear-gradient(90deg,var(--neg),#FF8A92)}
+.cbrow.over .cb-amt b,.catbud.over .cb-amt b{color:var(--neg)}
+.cbrow.over .cb-name,.catbud.over .cb-name{color:var(--neg)}
+.catbud{margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--card-3);border:1px solid var(--card-line)}
+.cat-bud{margin-top:5px;font-size:11px;font-weight:600;color:var(--muted);line-height:1.4}
+.cat-bud b{font-weight:800;color:var(--sub)}
+.cat-bud.warn b{color:var(--warn-fg)}
+.cat-bud.over{color:var(--neg)}
+.cat-bud.over b{color:var(--neg)}
+/* 설정 › 분류별 예산 입력 */
+.cb-list{display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.cb-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.cb-edit > label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--text);min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cb-edit .cb-in{flex:0 0 148px;max-width:56%}
+.cb-edit .cb-in .input{height:44px;padding:0 26px 0 10px;font-size:14px;font-weight:700;text-align:right;border-radius:12px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum'}
+.cb-edit .cb-in .unit{right:9px;font-size:11px}
 .entry-search{display:flex;align-items:center;gap:8px;margin:0 0 8px}
 .entry-search .input{height:36px;border-radius:999px;background:var(--card-2);border:none;font-size:13px;padding:0 12px;min-width:0;flex:1}
 .entry-search .input::placeholder{color:var(--muted);font-weight:600}
@@ -1088,7 +1130,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.46';
+var APP_VERSION = '2.47';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1317,6 +1359,115 @@ function budgetPlan(spent, budget, daysLeft, daysTotal){
     expected: expected, pace: s - expected,
     dailyAllowance: daily, level: level
   };
+}
+
+/* ===== v2.47 — 분류별 예산 · 4칸 예산 요약(월 예산 · 남은 금액 · 하루 권장 · 일평균) =====
+   저장 위치는 data.meta.categoryBudgets 하나 — { 분류키: 금액 }. 값이 없거나 0 이하면 미설정이라
+   예전 데이터·백업에 키가 없어도 그대로 동작한다. */
+
+/* 분류별 예산 정리 — 양수(반올림)만 남기고, knownKeys 를 주면 그 분류에 속한 키만 남긴다. */
+function cleanCategoryBudgets(raw, knownKeys){
+  var out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  var known = null;
+  if (Array.isArray(knownKeys)){
+    known = {};
+    knownKeys.forEach(function(k){ known[String(k)] = true; });
+  }
+  Object.keys(raw).forEach(function(k){
+    if (known && !known[k]) return;
+    var v = Math.round(Number(raw[k]) || 0);
+    if (v > 0) out[k] = v;
+  });
+  return out;
+}
+/* 분류별 예산 합계 — 값이 없으면 0 */
+function categoryBudgetSum(categoryBudgets){
+  var sum = 0;
+  if (!categoryBudgets || typeof categoryBudgets !== 'object') return 0;
+  Object.keys(categoryBudgets).forEach(function(k){
+    var v = Math.round(Number(categoryBudgets[k]) || 0);
+    if (v > 0) sum += v;
+  });
+  return sum;
+}
+/* 월 예산 — meta.budget 이 있으면 그것, 없으면(0 이하) 분류별 예산 합계로 대신한다. 둘 다 없으면 0(미설정). */
+function effectiveBudget(budget, categoryBudgets){
+  var b = Math.round(Number(budget) || 0);
+  if (b > 0) return { amount: b, fromCategories: false };
+  var sum = categoryBudgetSum(categoryBudgets);
+  return { amount: sum, fromCategories: sum > 0 };
+}
+/* 결산 주기 키('YYYY-MM')가 오늘 기준으로 지난 기간('past') · 진행 중('current') · 아직 안 온 기간('future')인지 */
+function cyclePhase(cycleKey, currentKey){
+  var a = String(cycleKey || ''), b = String(currentKey || '');
+  if (!a || !b) return 'current';
+  return a < b ? 'past' : (a > b ? 'future' : 'current');
+}
+/* 4칸 예산 요약 — 월 예산 · 남은 금액 · 하루 권장 · 일평균.
+   spent: 그 기간 총 지출, budget: 월 총 예산(0 이하면 미설정), phase: 'past'|'current'|'future',
+   daysTotal: 그 기간 전체 일수, elapsedDays: 경과 일수(오늘 포함), daysLeft: 남은 일수(오늘 포함).
+   · 남은 금액 = 예산 − 지출, 하루 권장 = 남은 금액 ÷ 남은 일수(내림) — 초과·0 이하면 0원
+     · 과거 기간은 하루 권장 null(–), 미래 기간은 예산 ÷ 전체 일수(내림)
+   · 일평균 = 지출 ÷ 경과 일수(반올림) — 미래 기간은 null(–)
+   · 단계(level): 100% 이상 'over', 80% 이상 'warn', 그 밖은 'safe', 예산 미설정은 'none' */
+function budgetSummary(spent, budget, phase, daysTotal, elapsedDays, daysLeft){
+  var b = Math.round(Number(budget) || 0);
+  if (!(b > 0)) b = 0;
+  var s = Math.max(0, Math.round(Number(spent) || 0));
+  var total = Math.max(1, Math.round(Number(daysTotal) || 0));
+  var p = (phase === 'past' || phase === 'future') ? phase : 'current';
+  var elapsed = Math.max(0, Math.round(Number(elapsedDays) || 0));
+  var left = Math.max(0, Math.round(Number(daysLeft) || 0));
+  if (p === 'past'){ elapsed = total; left = 0; }
+  else if (p === 'future'){ elapsed = 0; left = total; }
+  else {
+    elapsed = Math.min(total, Math.max(1, elapsed));
+    left = Math.min(total, Math.max(0, left));
+  }
+  var hasBudget = b > 0;
+  var remain = hasBudget ? (b - s) : null;
+  var pct = hasBudget ? Math.round(s / b * 100) : 0;
+  var over = hasBudget && s >= b;
+  var level = !hasBudget ? 'none' : (over ? 'over' : (pct >= 80 ? 'warn' : 'safe'));
+  var dailyAllowance = null;
+  if (hasBudget){
+    if (p === 'future') dailyAllowance = Math.floor(b / total);
+    else if (p === 'current') dailyAllowance = (remain > 0 && left > 0) ? Math.floor(remain / left) : 0;
+  }
+  var dailyAverage = p === 'future' ? null : (elapsed > 0 ? Math.round(s / elapsed) : 0);
+  return {
+    hasBudget: hasBudget, budget: b, spent: s, remain: remain, pct: pct,
+    barPct: Math.max(0, Math.min(100, pct)), over: over, level: level,
+    phase: p, daysTotal: total, elapsedDays: elapsed, daysLeft: left,
+    dailyAllowance: dailyAllowance, dailyAverage: dailyAverage
+  };
+}
+/* 분류별 예산 진행 — 예산이 있는 분류마다 사용액·예산·비율·진행 바·단계(80% 경고 · 100% 초과)를 돌려준다.
+   spentByCategory: { 분류키: 사용액 }, orderKeys 를 주면 그 순서(분류 설정 순서)대로, 모르는 키는 뒤로 보낸다. */
+function categoryBudgetRows(categoryBudgets, spentByCategory, orderKeys){
+  var cb = categoryBudgets || {};
+  var spent = spentByCategory || {};
+  var order = Array.isArray(orderKeys) ? orderKeys : [];
+  var keys = Object.keys(cb).filter(function(k){ return Math.round(Number(cb[k]) || 0) > 0; });
+  keys.sort(function(a, b){
+    var ia = order.indexOf(a), ib = order.indexOf(b);
+    if (ia < 0) ia = order.length + 1;
+    if (ib < 0) ib = order.length + 1;
+    if (ia !== ib) return ia - ib;
+    return a < b ? -1 : (a > b ? 1 : 0);
+  });
+  return keys.map(function(k){
+    var b = Math.round(Number(cb[k]) || 0);
+    var s = Math.max(0, Math.round(Number(spent[k]) || 0));
+    var pct = Math.round(s / b * 100);
+    var over = s >= b;
+    return {
+      key: k, budget: b, spent: s, remain: b - s, pct: pct,
+      barPct: Math.max(0, Math.min(100, pct)), over: over,
+      level: over ? 'over' : (pct >= 80 ? 'warn' : 'safe')
+    };
+  });
 }
 
 /* 검색어 — 공백으로 나눈 낱말. 모두 들어 있어야 한다(AND). */
@@ -3026,6 +3177,9 @@ function normalizeData(raw){
     d.meta.startTab = startTabOf(m);
     /* v2.37 예산 — 없는 예전 데이터·백업은 0(안내 꺼짐)으로 읽고, 숫자가 아니면 0 */
     d.meta.budget = Math.max(0, Math.round(Number(m.budget) || 0));
+    /* v2.47 분류별 예산 — 없는 예전 데이터·백업은 키를 만들지 않는다(모양 그대로). 0 이하·모르는 분류는 뺀다 */
+    var cleanCb = cleanCategoryBudgets(m.categoryBudgets, d.meta.expenseCategories.map(function(c){ return c.key; }));
+    if (Object.keys(cleanCb).length) d.meta.categoryBudgets = cleanCb;
     if (m.cardBilling && typeof m.cardBilling === 'object'){
       d.meta.cardBilling = {};
       Object.keys(m.cardBilling).forEach(function(k){
@@ -5372,12 +5526,22 @@ function cardAlertBodyTemplate(token){
     }
     var max = c.byCategory[0].amount || 1;
     var focusKeys = focusCategoriesOf(meta());
+    var cbMap = cleanCategoryBudgets(meta().categoryBudgets, null);
     var rows = c.byCategory.map(function(cat){
       var share = c.totalExpense > 0 ? Math.round(cat.amount / c.totalExpense * 100) : 0;
       var star = focusKeys.indexOf(cat.key) >= 0 ? ' <span class="badge">집중</span>' : '';
+      /* v2.47 — 분류별 예산을 정해 둔 분류는 사용액·예산·비율을 한 줄 덧붙인다(80% 경고 · 100% 초과) */
+      var cbAmt = Math.round(Number(cbMap[cat.key]) || 0);
+      var budLine = '';
+      if (cbAmt > 0){
+        var bpct = Math.round(cat.amount / cbAmt * 100);
+        var blvl = cat.amount >= cbAmt ? 'over' : (bpct >= 80 ? 'warn' : 'safe');
+        budLine = '<div class="cat-bud ' + blvl + '">분류 예산 ' + wonUnit(cbAmt) + ' · <b>' + bpct + '% 사용</b>' +
+          (cat.amount > cbAmt ? ' (약 ' + manWonShort(cat.amount - cbAmt) + ' 초과)' : (cat.amount === cbAmt ? ' (다 씀)' : ' · 남은 ' + manWonShort(cbAmt - cat.amount))) + '</div>';
+      }
       return '<div class="cat" role="button" tabindex="0" data-action="sum-cat" data-cat="' + esc(cat.key) + '" aria-label="' + esc(cat.key) + ' 분류별로 보기"><div class="cat-top"><span class="cat-name">' + cat.icon + ' ' + esc(cat.key) + star + '</span>' +
         '<span class="cat-amt">' + wonUnit(cat.amount) + '<small>' + share + '%</small></span></div>' +
-        '<div class="cat-bar"><i style="width:' + Math.max(2, Math.round(cat.amount / max * 100)) + '%;background:' + cat.color + '"></i></div></div>';
+        '<div class="cat-bar"><i style="width:' + Math.max(2, Math.round(cat.amount / max * 100)) + '%;background:' + cat.color + '"></i></div>' + budLine + '</div>';
     }).join('');
     return '<div class="card"><div class="card-h"><h2>분류별 지출</h2><span class="sub">' + c.byCategory.length + '개 분류 · 누르면 그 분류만</span></div>' + rows + '</div>';
   }
@@ -5452,6 +5616,20 @@ function cardAlertBodyTemplate(token){
         '<div class="hint" style="margin-top:4px">총 지출의 ' + share + '% · ' + d.shown + '건</div></div>' +
       '<div class="mh-side">' + kindBits.join(' · ') + '</div></div>';
 
+    /* v2.47 — 이 분류에 예산을 정해 두었으면 사용액·예산·진행 바를 보여 준다 */
+    var cbAll = cleanCategoryBudgets(meta().categoryBudgets, null);
+    var myBudget = Math.round(Number(cbAll[cur]) || 0);
+    var budgetBox = '';
+    if (myBudget > 0){
+      var bInfo = budgetDaysInfo(c);
+      var br = budgetSummary(d.total, myBudget, bInfo.phase, bInfo.daysTotal, bInfo.elapsedDays, bInfo.daysLeft);
+      budgetBox = '<div class="catbud ' + br.level + '">' +
+        catBudgetBarHtml(info.icon + ' ' + esc(cur) + ' 예산', { key: cur, spent: br.spent, budget: br.budget, pct: br.pct, barPct: br.barPct }) +
+        '<div class="budget-pace">' + (br.remain < 0 ? '예산보다 ' + wonUnit(-br.remain) + ' 많이 썼어요'
+          : (br.remain === 0 ? '예산을 딱 다 썼어요' : '남은 금액 ' + wonUnit(br.remain) +
+            (br.dailyAllowance !== null && br.phase === 'current' ? ' · 하루 권장 ' + wonUnit(br.dailyAllowance) : ''))) + '</div></div>';
+    }
+
     var entriesHtml = d.list.length
       ? '<div class="sheet-divider"></div><div class="sc-t" style="font-size:12.5px;margin-bottom:2px">변동지출 내역<span class="sc-s" style="margin-left:6px">' + d.count + '건 · ' + wonUnit(d.entryTotal) + '</span></div>' + categoryEntriesHtml(d.list)
       : '<div class="sheet-divider"></div><div class="hint">이 분류에 직접 기록한 변동지출 내역은 없어요.' + (d.total ? ' 아래 정기 결제만 이 분류에 집혔습니다.' : '') + '</div>';
@@ -5477,7 +5655,7 @@ function cardAlertBodyTemplate(token){
     }
 
     var main = '<div class="card"><div class="card-h"><h2>분류별 결산</h2>' + picker + '</div>' +
-      hero + entriesHtml + extra +
+      hero + budgetBox + entriesHtml + extra +
       '<div class="btn-row" style="margin-top:13px">' +
         '<button class="btn btn-sm btn-soft" data-action="filter-category" data-cat="' + esc(cur) + '">내역 탭에서 보기</button>' +
         '<button class="btn btn-sm" data-action="cat-manage">분류 관리</button></div></div>';
@@ -5707,55 +5885,116 @@ function cardAlertBodyTemplate(token){
     return syncBannerHtml() + welcome + '<div class="two-col">' + left + right + '</div>';
   }
 
-  /* ================= v2.37 예산 카드 =================
-     이번 결산 기간 예산 대비 얼마나 썼는지, 남은 돈을 남은 날로 나눈 하루 권장 지출을 보여 준다.
-     예산을 정하지 않았으면(0) 정하도록 작은 카드만 남긴다. 계산은 budgetPlan() 순수 함수 하나에 모아 두었다. */
+  /* ================= v2.37 · v2.47 예산 카드 =================
+     이번 결산 기간 예산 대비 얼마나 썼는지, 4칸 요약(월 예산 · 남은 금액 · 하루 권장 · 일평균)과
+     분류별 예산 진행 바를 보여 준다. 계산은 budgetSummary() · categoryBudgetRows() 순수 함수에 모아 두었다.
+     월 예산은 meta.budget, 없으면 분류별 예산 합계(meta.categoryBudgets)로 대신한다. */
   function budgetDaysTotal(c){
     return Math.max(1, daysBetween(c.range.start, c.range.end) + 1);
   }
+  /* 이번 달(결산 기간)의 단계와 경과·남은 일수 — 오늘을 포함해 센다 */
+  function budgetDaysInfo(c){
+    var total = budgetDaysTotal(c);
+    var phase = cyclePhase(c.key, cycleKeyForDate(today()));
+    var t = todayStart();
+    var elapsed = 0, left = 0;
+    if (phase === 'past'){ elapsed = total; left = 0; }
+    else if (phase === 'future'){ elapsed = 0; left = total; }
+    else {
+      elapsed = Math.min(total, Math.max(1, daysBetween(c.range.start, t) + 1));
+      left = Math.min(total, Math.max(0, daysBetween(t, c.range.end) + 1));
+    }
+    return { phase: phase, daysTotal: total, elapsedDays: elapsed, daysLeft: left };
+  }
+  /* 분류별 예산 한 줄의 윗줄(이름 · 사용액/예산 · %) + 진행 바 */
+  function catBudgetBarHtml(nameHtml, r){
+    return '<div class="cb-top"><span class="cb-name">' + nameHtml + '</span>' +
+      '<span class="cb-amt num">' + wonUnit(r.spent) + ' <small>/ ' + wonUnit(r.budget) + '</small> <b>' + r.pct + '%</b></span></div>' +
+      '<div class="cb-bar" role="img" aria-label="' + esc(r.key) + ' 예산 ' + r.pct + '% 사용"><i style="width:' + r.barPct + '%"></i></div>';
+  }
   function budgetCardHtml(c){
-    var plan = budgetPlan(c.totalExpense, meta().budget, c.daysLeft, budgetDaysTotal(c));
-    if (!plan){
-      return '<div class="card budget-card" id="budgetCard">' +
-        '<div class="card-h" style="margin-bottom:6px"><h2>💰 예산</h2><span class="sub">아직 정하지 않았어요</span></div>' +
-        '<div class="hint">이번 결산에 쓸 예산을 정해 두면 <b>하루에 얼마까지 쓸 수 있는지</b> 계산해 드려요.</div>' +
-        '<button class="btn btn-soft btn-block" type="button" style="margin-top:10px" data-action="budget-edit">💰 예산 정하기</button>' +
+    var m = meta();
+    var orderKeys = (m.expenseCategories || []).map(function(x){ return x.key; });
+    var eff = effectiveBudget(m.budget, m.categoryBudgets);
+    var info = budgetDaysInfo(c);
+    var sm = budgetSummary(c.totalExpense, eff.amount, info.phase, info.daysTotal, info.elapsedDays, info.daysLeft);
+    var cb = cleanCategoryBudgets(m.categoryBudgets, orderKeys);
+    var spentByCat = {};
+    (c.byCategory || []).forEach(function(x){ spentByCat[x.key] = x.amount; });
+    var catRows = categoryBudgetRows(cb, spentByCat, orderKeys);
+    var cur = info.phase === 'current';
+    var past = info.phase === 'past';
+    var future = info.phase === 'future';
+    var subTxt = c.range.shortLabel + (cur ? ' · 이번 결산' : (past ? ' · 지난 결산' : ' · 아직 안 온 결산'));
+
+    /* ① 4칸 요약 — 월 예산 · 남은 금액 · 하루 권장 · 일평균 */
+    var remainTxt = !sm.hasBudget ? '–' : (sm.remain < 0 ? '−' + wonUnit(-sm.remain) : wonUnit(sm.remain));
+    var remainSub = !sm.hasBudget ? '예산 미설정' : (sm.remain < 0 ? '예산 초과' : (sm.remain === 0 ? '딱 맞게 씀' : '쓴 돈 ' + wonUnit(sm.spent)));
+    var dailyTxt = sm.dailyAllowance === null ? '–' : wonUnit(sm.dailyAllowance);
+    var dailySub = future ? ('전체 ' + info.daysTotal + '일 기준') : (past ? '지난 결산' : ('남은 ' + info.daysLeft + '일 기준'));
+    if (cur && sm.hasBudget && sm.dailyAllowance === 0) dailySub = '예산을 다 썼어요';
+    var avgTxt = sm.dailyAverage === null ? '–' : wonUnit(sm.dailyAverage);
+    var avgSub = future ? '아직 시작 전' : ('경과 ' + info.elapsedDays + '일');
+    var budgetSub = eff.fromCategories ? '분류별 합계' : (sm.hasBudget ? ('기간 ' + info.daysTotal + '일') : '예산을 정해 보세요');
+    var cells = '<div class="budget-sum" role="group" aria-label="월 예산 요약">' +
+      '<div class="bs-cell"><div class="bs-k">월 예산</div><div class="bs-v num' + (sm.hasBudget ? '' : ' is-none') + '">' + (sm.hasBudget ? wonUnit(sm.budget) : '미설정') + '</div><div class="bs-s">' + budgetSub + '</div></div>' +
+      '<div class="bs-cell' + (sm.hasBudget && sm.remain < 0 ? ' is-neg' : '') + '"><div class="bs-k">남은 금액</div><div class="bs-v num' + (sm.hasBudget ? '' : ' is-none') + '">' + remainTxt + '</div><div class="bs-s">' + remainSub + '</div></div>' +
+      '<div class="bs-cell"><div class="bs-k">하루 권장</div><div class="bs-v num' + (sm.dailyAllowance === null ? ' is-none' : '') + '">' + dailyTxt + '</div><div class="bs-s">' + dailySub + '</div></div>' +
+      '<div class="bs-cell"><div class="bs-k">일평균</div><div class="bs-v num' + (sm.dailyAverage === null ? ' is-none' : '') + '">' + avgTxt + '</div><div class="bs-s">' + avgSub + '</div></div>' +
+    '</div>';
+
+    /* ② 전체 진행률 · 문구 — 예산이 있을 때만 */
+    var body = '';
+    if (sm.hasBudget){
+      var plan = budgetPlan(c.totalExpense, sm.budget, info.daysLeft, info.daysTotal);
+      var pctLabel = sm.over ? '예산 초과!' : ('예산의 ' + sm.pct + '% 사용');
+      var daysTxt = past ? '지난 결산' : (future ? '아직 시작 전' : (sm.daysLeft <= 0 ? '마지막 날' : '남은 ' + sm.daysLeft + '일'));
+      var overTxt = sm.remain < 0 ? '<span>(약 ' + manWonShort(-sm.remain) + ' 초과)</span>' : (sm.remain === 0 ? '<span>(예산을 딱 다 씀)</span>' : '');
+      /* 문구는 제미나이(@gemini) 2026-12-16 제안을 따랐다 —
+         ① 예산의 62% 사용  ② 오늘 9.5만 원까지 쓸 수 있어요  ③ 예산 초과! (약 29만 원 초과) */
+      var dailyBlock = '';
+      if (cur){
+        dailyBlock = sm.over
+          ? '<div class="budget-daily is-over">예산을 넘었어요 · 남은 ' + sm.daysLeft + '일은 정해 둔 것만 쓰는 걸 추천</div>'
+          : '<div class="budget-daily">오늘 <b>' + manWonShort(sm.dailyAllowance) + '</b>까지 쓸 수 있어요</div>';
+      }
+      var paceTxt = '';
+      if (cur && plan.daysTotal > 1 && plan.expected > 0){
+        var diff = Math.abs(plan.pace);
+        paceTxt = '<div class="budget-pace">' + (plan.pace > 0
+          ? '예산 페이스보다 ' + wonUnit(diff) + ' 많이 썼어요'
+          : '예산 페이스보다 ' + wonUnit(diff) + ' 적게 썼어요') + '</div>';
+      } else if (cur && plan.pace > 0 && plan.expected === 0){
+        paceTxt = '<div class="budget-pace">이번 결산 첫날이에요</div>';
+      }
+      body = '<div class="bc-top" style="margin-top:12px"><div class="bc-pct">' + pctLabel + '</div>' +
+          '<div class="sub" style="font-weight:700">' + daysTxt + '</div></div>' +
+        '<div class="budget-bar" role="img" aria-label="예산 ' + sm.pct + '% 사용"><i style="width:' + sm.barPct + '%"></i></div>' +
+        '<div class="budget-rows">' +
+          '<span>쓴 돈 <b>' + wonUnit(sm.spent) + '</b></span>' +
+          '<span>예산 <b>' + wonUnit(sm.budget) + '</b></span>' + overTxt +
+        '</div>' +
+        dailyBlock + paceTxt;
+    } else {
+      body = '<div class="hint" style="margin-top:10px">이번 결산에 쓸 예산을 정해 두면 <b>하루에 얼마까지 쓸 수 있는지</b> 계산해 드려요. 아래에서 분류별 예산만 정해도 좋아요.</div>';
+    }
+
+    /* ③ 분류별 예산 — 예산이 잡힌 분류마다 사용액 · 예산 · 진행 바(80% 경고 · 100% 초과) */
+    var catBlock = '';
+    if (catRows.length){
+      catBlock = '<div class="budget-cats">' +
+        '<div class="bc-sub-h"><span>분류별 예산</span><span>' + catRows.length + '개 분류</span></div>' +
+        catRows.map(function(r){
+          var info2 = catInfo(m, r.key, 'expense');
+          return '<div class="cbrow ' + r.level + '">' + catBudgetBarHtml(info2.icon + ' ' + esc(r.key), r) + '</div>';
+        }).join('') +
       '</div>';
     }
-    var cur = isCurrentCycle();
-    var over = plan.over;
-    var daysTxt = plan.done ? '결산 기간이 끝났어요'
-      : (cur ? '남은 ' + plan.daysLeft + '일' : plan.daysLeft + '일 남았던 기간');
-    /* 문구는 제미나이(@gemini) 2026-12-16 제안을 따랐다 —
-       ① 예산의 62% 사용 (남은 금액 76만 원)  ② 오늘 9.5만 원까지 쓸 수 있어요  ③ 예산 초과! (약 29만 원 초과) */
-    var dailyBlock = '';
-    if (cur){
-      dailyBlock = over
-        ? '<div class="budget-daily is-over">예산을 넘었어요 · 남은 ' + plan.daysLeft + '일은 정해 둔 것만 쓰는 걸 추천</div>'
-        : '<div class="budget-daily">오늘 <b>' + manWonShort(plan.dailyAllowance) + '</b>까지 쓸 수 있어요</div>';
-    }
-    var paceTxt = '';
-    if (cur && plan.daysTotal > 1 && plan.expected > 0){
-      var diff = Math.abs(plan.pace);
-      paceTxt = '<div class="budget-pace">' + (plan.pace > 0
-        ? '예산 페이스보다 ' + wonUnit(diff) + ' 많이 썼어요'
-        : '예산 페이스보다 ' + wonUnit(diff) + ' 적게 썼어요') + '</div>';
-    } else if (cur && plan.pace > 0 && plan.expected === 0){
-      paceTxt = '<div class="budget-pace">이번 결산 첫날이에요</div>';
-    }
-    return '<div class="card budget-card ' + plan.level + '" id="budgetCard">' +
-      '<div class="card-h" style="margin-bottom:6px"><h2>💰 이번 결산 예산</h2>' +
-        '<span class="sub">예산 ' + wonUnit(plan.budget) + '</span></div>' +
-      '<div class="bc-top"><div class="bc-pct">' + (over ? '예산 초과!' : '예산의 ' + plan.pct + '% 사용') + '</div>' +
-        '<div class="sub" style="font-weight:700">' + daysTxt + '</div></div>' +
-      '<div class="budget-bar" role="img" aria-label="예산 ' + plan.pct + '% 사용"><i style="width:' + plan.barPct + '%"></i></div>' +
-      '<div class="budget-rows">' +
-        (over ? '<span>(약 ' + manWonShort(-plan.remain) + ' 초과)</span>'
-              : '<span>남은 금액 <b>' + manWonShort(plan.remain) + '</b></span>') +
-        '<span>쓴 돈 <b>' + wonUnit(plan.spent) + '</b></span>' +
-        '<span>예산 <b>' + wonUnit(plan.budget) + '</b></span></div>' +
-      dailyBlock + paceTxt +
-      '<button class="btn btn-soft btn-block" type="button" style="margin-top:10px" data-action="budget-edit">✎ 예산 바꾸기</button>' +
+
+    return '<div class="card budget-card ' + (sm.hasBudget ? sm.level : '') + '" id="budgetCard">' +
+      '<div class="card-h" style="margin-bottom:8px"><h2>💰 예산</h2><span class="sub">' + subTxt + '</span></div>' +
+      cells + body + catBlock +
+      '<button class="btn btn-soft btn-block" type="button" style="margin-top:10px" data-action="budget-edit">' + (sm.hasBudget ? '✎ 예산 바꾸기' : '💰 예산 정하기') + '</button>' +
     '</div>';
   }
 
@@ -8322,6 +8561,20 @@ function cardAlertBodyTemplate(token){
     } catch (e) { /* 무시 */ }
   }
 
+  /* v2.47 — 설정 › 결산 설정의 분류별 예산 입력칸. 지출 분류마다 한 줄, 비우면 그 분류 예산은 지운다 */
+  function catBudgetInputsHtml(){
+    var m = meta();
+    var cb = cleanCategoryBudgets(m.categoryBudgets, m.expenseCategories.map(function(c){ return c.key; }));
+    return (m.expenseCategories || []).map(function(c, i){
+      var amt = cb[c.key] || 0;
+      var id = 'setCatBudget' + i;
+      return '<div class="cb-edit">' +
+        '<label for="' + id + '" title="' + esc(c.key) + '"><span>' + c.icon + '</span><span>' + esc(c.key) + '</span></label>' +
+        '<div class="money-wrap cb-in"><input class="input num" id="' + id + '" data-cat-budget="' + esc(c.key) + '" data-money-expr inputmode="numeric" autocomplete="off" placeholder="미설정" value="' + (amt > 0 ? won(amt) : '') + '"><span class="unit">원</span></div>' +
+      '</div>';
+    }).join('');
+  }
+
   function settingsHtml(){
     var loggedIn = syncLogged();
     var storageWhere = state.storageMode === 'session' ? '이 탭(sessionStorage)' : state.storageMode === 'memory' ? '메모리(저장 안 됨)' : '이 브라우저(localStorage)';
@@ -8338,7 +8591,10 @@ function cardAlertBodyTemplate(token){
             '<div class="hint">' + startCycleHintText() + '</div></div>' +
           '<div class="field"><label for="setBudget">이번 결산 예산 · 지출</label>' +
             '<div class="money-wrap" style="position:relative"><input class="input num" id="setBudget" data-money-expr inputmode="numeric" autocomplete="off" placeholder="예: 2,000,000" value="' + (Number(meta().budget) > 0 ? won(Number(meta().budget)) : '') + '"><span class="unit">원</span></div>' +
-            '<div class="hint">비우거나 0 이면 예산 안내를 갑니다. 남은 날로 나눠 <b>하루 권장 지출</b>을 결산 탭에 보여 줍니다.</div></div>' +
+            '<div class="hint">비우거나 0 이면 분류별 예산 합계를 월 예산으로 쓰고, 그것도 없으면 예산 안내를 끕니다. 결산 탭 위쪽에 <b>월 예산 · 남은 금액 · 하루 권장 · 일평균</b>을 보여 줍니다.</div></div>' +
+          '<div class="field"><span style="font-size:12px;color:var(--sub);font-weight:700">분류별 예산 <small style="color:var(--muted);font-weight:600">(선택)</small></span>' +
+            '<div class="hint">분류마다 쓸 금액을 정해 두면 결산 탭에서 <b>사용액 · 예산 · 진행 바</b>(80% 경고 · 100% 초과)로 보여 줍니다. 비우면 그 분류는 예산을 두지 않습니다.</div>' +
+            '<div class="cb-list" role="group" aria-label="분류별 예산">' + catBudgetInputsHtml() + '</div></div>' +
           '<button type="submit" class="btn btn-soft btn-block">설정 저장</button>' +
         '</form></div>' +
       '<div class="sync-card" id="themeCard" style="word-break:keep-all">' +
@@ -8939,6 +9195,19 @@ function cardAlertBodyTemplate(token){
         if (moneyInputError(bEl.value)) { toast('예산 금액을 확인해 주세요 (예: 2000000)'); return; }
         state.data.meta.budget = Math.max(0, parseAmount(bEl.value));
       }
+      /* v2.47 분류별 예산 — 비운 칸은 키를 지우고, 0 이하도 저장하지 않는다 */
+      var cbInputs = document.querySelectorAll('#sheetForm [data-cat-budget]');
+      var nextCb = {};
+      for (var cbi = 0; cbi < cbInputs.length; cbi++){
+        var cbEl = cbInputs[cbi];
+        var cbKey = cbEl.getAttribute('data-cat-budget') || '';
+        if (!cbKey || !String(cbEl.value || '').trim()) continue;
+        if (moneyInputError(cbEl.value)) { toast(cbKey + ' 예산 금액을 확인해 주세요'); return; }
+        var cbAmt = Math.max(0, parseAmount(cbEl.value));
+        if (cbAmt > 0) nextCb[cbKey] = Math.round(cbAmt);
+      }
+      if (Object.keys(nextCb).length) state.data.meta.categoryBudgets = nextCb;
+      else delete state.data.meta.categoryBudgets;
       /* 집중 집계 분류·빠른 필터 칩은 이제 각 탭의 ⚙에서 바꾼다.
          (설정 화면에 그 칸이 없는데 여기서 비우면 저장할 때마다 사용자의 선택이 지워진다) */
       state.cycle = cycleKeyForDate(today());
@@ -9065,6 +9334,11 @@ function cardAlertBodyTemplate(token){
       cat.key = newName;
       if (meta().dateCategory === key) meta().dateCategory = newName;
       meta().focusCategories = focusCategoriesOf(meta()).map(function(k){ return k === key ? newName : k; });
+      /* v2.47 — 분류 이름을 바꾸면 그 분류의 예산도 새 이름으로 옮긴다 */
+      if (meta().categoryBudgets && Object.prototype.hasOwnProperty.call(meta().categoryBudgets, key)){
+        meta().categoryBudgets[newName] = meta().categoryBudgets[key];
+        delete meta().categoryBudgets[key];
+      }
       if (meta().entryQuickCategory === key) meta().entryQuickCategory = newName;
       if (meta().savingCategory === key) meta().savingCategory = newName;
       if (state.entryCategory === key) state.entryCategory = newName;
@@ -9115,6 +9389,8 @@ function cardAlertBodyTemplate(token){
       if (kind === 'expense') meta().expenseCategories = nextList; else meta().incomeCategories = nextList;
       if (meta().dateCategory === key) meta().dateCategory = null;
       meta().focusCategories = focusCategoriesOf(meta()).filter(function(k){ return k !== key; });
+      /* v2.47 — 분류를 지우면 그 분류의 예산도 함께 지운다 */
+      if (meta().categoryBudgets && Object.prototype.hasOwnProperty.call(meta().categoryBudgets, key)) delete meta().categoryBudgets[key];
       if (meta().entryQuickCategory === key) meta().entryQuickCategory = null;
       if (meta().savingCategory === key) meta().savingCategory = null;
       if (state.sumCat === key) state.sumCat = '';
