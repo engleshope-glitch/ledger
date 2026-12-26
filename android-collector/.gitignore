@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.hprof
+local.properties
+
+# 서명 정보(개인 키) — 저장소에 올리지 않습니다.
+keystore.properties
+keystore/*.jks
+keystore/*.keystore
+
+# Firebase 설정(프로젝트 키 포함) — 저장소에 올리지 않습니다.
+google-services.json
+app/google-services.json
+
+# OS
+.DS_Store
+Thumbs.db
