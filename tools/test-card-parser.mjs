@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 가계부 웹 화면의 카드 알림 파서 테스트 (v2.46)
+ * 가계부 웹 화면의 카드 알림 파서 테스트 (v2.46 · v2.48)
  *
  * `index.html` 의 카드 결제 알림 파서 구간과 결산 주기·정기 결제 계산 구간을 그대로 읽어
  * Node 에서 평가한 뒤 검사한다. 화면 코드를 복사하지 않으므로 실제 배포되는 함수를 테스트한다.
@@ -208,6 +208,115 @@ check('normalizeData — matchKeywords 를 보존하고 빈 값은 키를 만들
   eq(d.subs[0].matchKeywords, 'melon, genie');
   ok(!('matchKeywords' in d.subs[1]), '빈 값은 생략');
   eq(d.fixed[0].matchKeywords, '삼성생명');
+});
+/* ================= v2.48 — 카드 알림 구독·고정지출 중복 방지 강화 ================= */
+check('원문(title)에만 구독명이 있어도 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '[넷플릭스]', body: '12/18 14:20 17,000원 일시불 승인', received_at: '2026-12-18T05:20:00.000Z' }, d);
+  ok(p.ok, p.reason); eq(p.amount, 17000);
+  ok(p.merchant.indexOf('넷플릭스') < 0, '가맹점에서 빠져야 하는데: ' + p.merchant);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedName, '넷플릭스');
+  eq(plan.skipped[0].matchedBy, 'name', '매칭 방식');
+});
+check('원문(body)에만 구독명이 있어도 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '넷플릭스', amount: 17000, day: 18, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/18 14:20 결제 17,000원 (넷플릭스)');
+  ok(p.ok, p.reason);
+  ok(p.merchant.indexOf('넷플릭스') < 0, '가맹점에서 빠져야 하는데: ' + p.merchant);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedBy, 'name', '매칭 방식');
+});
+check('실제 사례 — 김진현 님 현대 네이버 주식회사카카오 990원(현대카드, 12/26) ↔ 톡서랍 990원 현대카드 26일 → 건너뜀', () => {
+  const d = mkData({ subs: [{ id: 's-talk', name: '톡서랍', amount: 990, day: 26, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 일시불 승인', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  ok(p.ok, p.reason); eq(p.amount, 990); eq(p.method, '현대카드'); eq(p.date, '2026-12-26');
+  eq(p.merchant, '주식회사카카오', '가맹점 접두어 정리');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped.length, 1, '건너뜀 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedName, '톡서랍');
+  eq(plan.skipped[0].recurringKind, 'sub');
+  eq(plan.skipped[0].matchedBy, 'method_day', '매칭 방식');
+});
+check('보조 매칭 — 결제일 ±1일(26일 알림 vs 27일 항목)도 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 27, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 일시불 승인', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedBy, 'method_day');
+});
+check('보조 매칭 — 결제일이 2일 이상 차이 나고 이름도 다르면 건너뛰지 않는다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 28, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 일시불 승인', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1, '추가 건수');
+  eq(plan.skipped.length, 0, '건너뜀 건수');
+});
+check('보조 매칭 — 결제수단이 다르면 건너뛰지 않는다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 26, method: '삼성카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 일시불 승인', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1, '추가 건수');
+  eq(plan.skipped.length, 0, '건너뜀 건수');
+});
+check('보조 매칭 — 월 경계(12/31 항목 vs 1/1 알림)도 ±1일로 건너뛴다', () => {
+  const d = mkData({ meta: Object.assign(baseMeta(), { startCycle: '2026-01' }), subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 31, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 1/1 00:10 990원 일시불 승인', received_at: '2026-12-31T15:10:00.000Z' }, d);
+  ok(p.ok, p.reason); eq(p.date, '2027-01-01');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedBy, 'method_day');
+});
+check('보조 매칭 — 말일 보정(31일 항목 vs 2월 28일 알림)도 건너뛴다', () => {
+  const d = mkData({ meta: Object.assign(baseMeta(), { startCycle: '2026-01' }), subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 31, method: '현대카드', active: true }] });
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '김진현 님 현대 네이버 주식회사카카오 2/28 09:00 990원 일시불 승인', received_at: '2027-02-28T00:00:00.000Z' }, d);
+  ok(p.ok, p.reason); eq(p.date, '2027-02-28');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedBy, 'method_day');
+});
+check('보조 매칭 — 포괄 결제수단(기타·자동이체)은 2순위로 건너뛰지 않는다', () => {
+  const d = mkData({ meta: Object.assign(baseMeta(), { methods: baseMeta().methods.concat(['자동이체']) }), subs: [
+    { id: 's1', name: '정기요금', amount: 990, day: 26, method: '자동이체', active: true },
+    { id: 's2', name: '기타요금', amount: 990, day: 26, method: '기타', active: true }
+  ] });
+  const p1 = api.parseCardNotification({ app_name: '알림', title: '', body: '김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 일시불 승인', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  ok(p1.ok, p1.reason); eq(p1.method, '');
+  const plan1 = api.planCardAlerts([p1], d);
+  eq(plan1.add.length, 1, '기타 결제수단 추가 건수');
+  eq(plan1.skipped.length, 0, '기타 결제수단 건너뜀 건수');
+  const p2 = api.parseCardNotification({ app_name: '은행', title: '', body: '자동이체 김진현 님 현대 네이버 주식회사카카오 12/26 09:12 990원 출금', received_at: '2026-12-26T00:12:00.000Z' }, d);
+  ok(p2.ok, p2.reason); eq(p2.method, '자동이체');
+  const plan2 = api.planCardAlerts([p2], d);
+  eq(plan2.add.length, 1, '자동이체 추가 건수');
+  eq(plan2.skipped.length, 0, '자동이체 건너뜀 건수');
+});
+check('톡서랍 별칭 — 카카오톡서랍 가맹점도 이름으로 건너뛴다', () => {
+  const d = mkData({ subs: [{ id: 's1', name: '톡서랍', amount: 990, day: 20, method: '현대카드', active: true }] });
+  const p = parseWith(d, '[현대카드] 12/20 10:00 카카오톡서랍 990원 일시불 승인');
+  ok(p.ok, p.reason);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0, '추가 건수');
+  eq(plan.skipped[0].skipReason, 'recurring');
+  eq(plan.skipped[0].matchedBy, 'name');
+  eq(plan.skipped[0].matchedName, '톡서랍');
+});
+check('가맹점 접두어 정리 — 이름·카드사·간편결제 토큰을 떼고 일반 가맹점은 지킨다', () => {
+  eq(api.cardAlertMerchant('[현대카드] 12/26 09:12 김진현 님 현대 네이버 주식회사카카오 990원 일시불 승인', '현대카드', '현대카드'), '주식회사카카오');
+  eq(api.cardAlertMerchant('김진현 님 현대 네이버 주식회사카카오 990원 일시불 승인', '현대카드', '현대카드'), '주식회사카카오');
+  eq(api.cardAlertMerchant('현대카드 08/07 09:02 현대백화점 32,000원 일시불', '현대카드', '현대카드'), '현대백화점');
+  eq(api.cardAlertMerchant('현대카드 12/02 15:20 네이버웹툰 5,000원 승인', '현대카드', '현대카드'), '네이버웹툰');
+  eq(api.cardAlertMerchant('삼성카드 12/02 15:20 스타벅스 강남점 12,500원 승인', '삼성카드', '삼성카드'), '스타벅스 강남점');
+  eq(api.cardAlertMerchant('신한카드 12/02 15:20 네이버페이 스타벅스 12,000원 승인', '신한카드', '신한카드'), '스타벅스');
 });
 
 console.log(`카드 파서 웹 로직: ${passed}/${passed + failures.length} 통과`);
