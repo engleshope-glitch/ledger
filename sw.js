@@ -1,14 +1,15 @@
-/* 가계부 v2.47 — Network-first 서비스 워커 (GitHub Pages 하위 경로 대응 · 상대경로 ./)
+/* 가계부 v2.48 — Network-first 서비스 워커 (GitHub Pages 하위 경로 대응 · 상대경로 ./)
    · 새 버전을 올리면 새로고침 한 번으로 바로 반영된다(캐시가 옛 화면을 붙잡지 않는다).
    · install → 앱 껍데기를 미리 받아 두고 skipWaiting, activate → 옛 캐시 삭제 + clients.claim.
    · fetch 핸들러가 있어야 Chrome·삼성 인터넷의 '홈 화면에 추가'(PWA 설치) 요건을 통과한다.
    · 모든 GET: 네트워크 우선 → 성공하면 캐시 갱신, 실패(오프라인)하면 캐시로 대신 응답.
+   · v2.48 — 카드 알림 구독·고정지출 중복 방지 강화: 알림 원문 전체 검색 · 결제수단+금액+결제일(±1일) 보조 매칭 · 가맹점 접두어 정리 · 톡서랍 별칭.
    · v2.47 — 결산 요약에 4칸 예산 요약(월 예산 · 남은 금액 · 하루 권장 · 일평균)과 분류별 예산 진행 바를 추가.
    · v2.46 — 구독·고정지출과 겹치는 카드 결제 알림은 내역에 넣지 않고 건너뛴다(중복 집계 방지).
    · v2.45 — 동기화 상태에 '재로그인 필요(auth)' 추가(토큰 만료를 오프라인과 구분).
    · v2.44 — Pretendard 자체 호스팅: fonts/pretendard-variable.css 를 미리 받고, woff2 조각은
      화면에 나온 글자의 범위(unicode-range)만 브라우저가 요청할 때마다 위 fetch 핸들러가 캐시한다. */
-const CACHE = 'ledger-v2.47';
+const CACHE = 'ledger-v2.48';
 const ASSETS = [
   './',
   './index.html',
