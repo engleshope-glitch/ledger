@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 가계부 v2.48.1 — 뒤로가기 2번 종료 가드 정적 검사 + 인라인 스크립트 문법 검사
+ * 가계부 v2.49 — 뒤로가기 2번 종료 가드 정적 검사 + 인라인 스크립트 문법 검사
  *
  * 실행:  node tools/test-exit-guard.mjs
  */
@@ -22,9 +22,9 @@ function has(src, needle, label) { if (src.indexOf(needle) < 0) throw new Error(
 function notHas(src, needle, label) { if (src.indexOf(needle) >= 0) throw new Error(`남아 있음: ${label || needle}`); }
 
 /* ---- 버전 · SW 캐시 ---- */
-check('APP_VERSION 2.48.1', () => has(html, "var APP_VERSION = '2.48.1';"));
-check("sw.js CACHE 'ledger-v2.48.1'", () => has(sw, "const CACHE = 'ledger-v2.48.1';"));
-check('sw.js에 옛 캐시 이름 없음', () => notHas(sw, "const CACHE = 'ledger-v2.48';"));
+check('APP_VERSION 2.49', () => has(html, "var APP_VERSION = '2.49';"));
+check("sw.js CACHE 'ledger-v2.49'", () => has(sw, "const CACHE = 'ledger-v2.49';"));
+check('sw.js에 옛 캐시 이름 없음', () => notHas(sw, "const CACHE = 'ledger-v2.48.1';"));
 
 /* ---- 공통 사양: 문구 · 가드 state · URL 유지 · 2초 · history.back ---- */
 check('종료 토스트 문구', () => has(html, "var EXIT_GUARD_TOAST = '한 번 더 누르면 종료됩니다';"));
@@ -86,4 +86,4 @@ if (failures.length) {
   for (const f of failures) console.error('  - ' + f);
   process.exit(1);
 }
-console.log(`✓ 뒤로가기 가드 정적 검사 ${passed}건 통과 (v2.48.1)`);
+console.log(`✓ 뒤로가기 가드 정적 검사 ${passed}건 통과 (v2.49)`);
