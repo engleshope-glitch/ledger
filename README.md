@@ -87,6 +87,19 @@
 - **데이터 호환** — 기존 데이터·백업에서 `withdrawMode` 가 없으면 `auto` 로 동작합니다. `normalizeData` 가 `withdrawMode` 를 보존하고, 지출 분류에 카드결제출금 계열이 아직 없으면 `카드결제출금`(💳) 분류를 하나 보태 줍니다.
 - 검사: `node tools/test-card-parser.mjs`(44, +14 — 카드별 출금 방식 · normalizeData · 계좌 잔액 · 이중 차감 차단 · 청구 vs 실제 비교 · 소비 합계 이중 제외 · 카드대금 출금 알림 manual/auto) · `node tools/test-web-logic.mjs`(78) · `node tools/test-realtime.mjs`(15) · `node tools/test-exit-guard.mjs`(16) · Playwright 모바일 390×844·데스크톱 1280×800 (59 checks · 콘솔 오류 0 · 가로 넘침 0)
 
+## 뒤로가기 2번 종료 가드 — CloseWatcher 방식 파일럿 (v2.49.2)
+
+- **배경**: 삼성 인터넷 WebAPK에서 v2.49.1(`trusted history.pushState`)로도 뒤로가기 1번에 `popstate`가 발동하지 않고 앱이 바로 닫히는 현상이 확인돼, 12개 웹앱에 퍼뜨리기 전에 `ledger` 한 앱에서 공식 **CloseWatcher API**를 먼저 검증합니다.
+- **하이브리드 가드**:
+  - `'CloseWatcher' in window`(삼성 인터넷 28+ · Chrome 126+) → **CloseWatcher 모드**. 페이지 로드 때는 watcher를 만들지 않고(anti-abuse 그룹핑 방지), 실제 사용자 입력(`e.isTrusted && navigator.userActivation.hasBeenActive`: `pointerdown` · `touchstart` · `touchend` · `click` · `keydown`)에서 `cw === null && !exitGuard.armed`일 때만 `new CloseWatcher()`를 만듭니다.
+    - `close` 이벤트: `cw = null` → 모달·바텀시트가 열려 있으면 `exitGuardDisarm(); dismissModal();`(토스트 없음 · 다음 탭 때 새 watcher 자동 재생성) → `armed`면 `exitGuardDisarm();` → 메인 화면 첫 뒤로가기면 `exitGuardArm()`(`한 번 더 누르면 종료됩니다` 다크 반투명 알약 토스트 2초).
+    - 2초 동안은 새 watcher를 만들지 않으므로 그 안에 한 번 더 뒤로가기를 누르면 watcher 없이 Android 기본 동작으로 바로 종료됩니다. 2초가 지나면 `armed = false`, 다음 사용자 터치에서 새 watcher가 자동으로 다시 생깁니다.
+    - **CloseWatcher 모드에서는 `history.pushState({ __dbExit: 1 })`를 절대 쌓지 않습니다.** Escape 키 모달 닫기는 CloseWatcher `close`가 맡습니다(`exitGuardOwnsEscape`).
+  - `!('CloseWatcher' in window)`(구형 브라우저 · iOS) → v2.49.1 `trusted history.pushState` 폴백 그대로.
+- **진단**: `window.__ledgerExitGuard()` → `{ mode: 'closewatcher' | 'history' | 'native', on, armed, trusted, cwActive, native, state }`. 설정 맨 아래 버전 줄이 `버전 2.49.2 (CW)` / `(CW 미지원)`으로 표시됩니다.
+- **캐시**: `CACHE = 'ledger-v2.49.2'` · `APP_VERSION = '2.49.2'`.
+- 검사: `node tools/test-exit-guard.mjs`(49건 — 정적 + 모의 CloseWatcher 동작: 로드 시 미생성 → 첫 신뢰 입력 생성 → 1차 `close` 토스트·`cw:null`·`armed:true` → 2초간 미생성 → 만료 후 재생성 → 모달 `close` 시 토스트 없음 → history 폴백) · `test-web-logic`(78) · `test-card-parser`(44) · `test-realtime`(15) = 186건 · Playwright Chromium 161 390×844 27 checks(실제 `Escape`로 CloseWatcher `close` → 토스트 + `cwActive:false` + `armed:true` · history 폴백 포함 · 콘솔 오류 0)
+
 ## 뒤로가기 2번 종료 가드 — 사용자 터치에서만 가드 쌓기 (v2.49.1)
 
 - **원인**: Android Chrome·삼성 인터넷(WebAPK 포함)은 **사용자 터치(user gesture) 없이** 페이지 로드 때 `history.pushState`로 쌓은 히스토리 칸을 `skippable`로 표시한다. 그래서 뒤로가기 **1번**에 그 칸을 통째로 건너뛰어 앱이 바로 닫혔다(코드는 이미 `exitGuard.on = true`라 첫 터치 뒤에도 새 칸을 쌓지 않았다).
