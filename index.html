@@ -1131,7 +1131,7 @@ var CYCLE_START_DAY = 15;              /* 지금 고른 결산 기준일 — 1~2
 var CYCLE_START_DAY_DEFAULT = 15;
 var STORAGE_KEY = 'jinhyun.ledger.v2';
 var LEGACY_KEY = 'jinhyun.ledger.v1';
-var APP_VERSION = '2.48.1';
+var APP_VERSION = '2.49';
 
 var DEFAULT_EXPENSE_CATS = [
   { key:'생활비',    icon:'🏠', color:'#3b82f6' },
@@ -1142,6 +1142,7 @@ var DEFAULT_EXPENSE_CATS = [
   { key:'교통/차량', icon:'🚗', color:'#06b6d4' },
   { key:'저축/투자', icon:'🏦', color:'#14b8a6' },
   { key:'구독',      icon:'🔁', color:'#6366f1' },
+  { key:'카드결제출금', icon:'💳', color:'#64748b' },
   { key:'기타',      icon:'📦', color:'#94a3b8' }
 ];
 var DEFAULT_INCOME_CATS = [
@@ -2037,20 +2038,27 @@ function catInfo(meta, key, type){
 function normCategory(meta, key, type){ return catInfo(meta, key, type).key; }
 function methodList(data){ return (data.meta && data.meta.methods) || DEFAULT_METHODS.slice(); }
 
-/* ---------- 카드 유형 (신용/체크) + 결제계좌 ---------- */
-/* data.meta.cards[결제수단 이름] = { type:'credit'|'debit', account:'계좌 id' }
+/* ---------- 카드 유형 (신용/체크) + 결제계좌 + 대금 출금 방식 ---------- */
+/* data.meta.cards[결제수단 이름] = { type:'credit'|'debit', account:'계좌 id', withdrawMode:'manual'|'auto' }
    값이 없으면 신용카드로 본다(기존 데이터 하위 호환).
-   체크카드는 연결 계좌에서 쓸 때 바로 출금되고, 신용카드는 청구일에 결제계좌에서 카드값이 빠져나간다. */
+   체크카드는 연결 계좌에서 쓸 때 바로 출금되고, 신용카드는 청구일에 결제계좌에서 카드값이 빠져나간다.
+   v2.49 — withdrawMode: 저장값이 없으면 기존 동작과 똑같이 'auto'(결제일 도래 시 계산액 자동 출금).
+   'manual'(직접 기록 · 실제 출금액)은 자동 차감을 하지 않고 「카드결제출금」 내역의 실제 금액만 결제계좌에서 뺀다. */
 function cardMetaOf(data, method){
   var cards = (data && data.meta && data.meta.cards) || {};
   var name = String(method == null ? '' : method);
   var c = Object.prototype.hasOwnProperty.call(cards, name) ? cards[name] : null;
-  if (!c || typeof c !== 'object') return { type:'credit', account:'' };
+  if (!c || typeof c !== 'object') return { type:'credit', account:'', withdrawMode:'auto' };
   var debit = c.type === 'debit';
-  return { type: debit ? 'debit' : 'credit', account: String(c.account || '') };
+  return {
+    type: debit ? 'debit' : 'credit',
+    account: String(c.account || ''),
+    withdrawMode: (!debit && c.withdrawMode === 'manual') ? 'manual' : 'auto'
+  };
 }
 function cardTypeOf(data, method){ return cardMetaOf(data, method).type; }
 function isDebitCard(data, method){ return cardMetaOf(data, method).type === 'debit'; }
+function cardWithdrawMode(data, method){ return cardMetaOf(data, method).withdrawMode; }
 /* 바로 출금되는 체크카드의 연결 계좌 — 신용카드면 빈 값이다. */
 function cardLinkedAccount(data, method){
   var m = cardMetaOf(data, method);
@@ -2061,22 +2069,71 @@ function cardSettleAccount(data, method){
   var m = cardMetaOf(data, method);
   return m.type === 'credit' ? m.account : '';
 }
-/* 이 지출이 실제로 빠져나가는 계좌 — 체크카드는 카드에 연결된 계좌가 우선이다. */
+/* ---------- 카드결제출금(카드 대금 결제) 분류 ----------
+   v2.49 — '카드결제출금'·'카드결재출금'·'카드대금'·'카드청구'·'카드값' 같은 카드 대금 결제성 분류.
+   이런 지출은 소비 통계에 이중으로 더하지 않고, 결제계좌 잔액에서 실제 금액만큼만 뺀다. */
+var CARD_SETTLE_CATEGORY = '카드결제출금';
+function isCardSettlementCategory(meta, category){
+  var k = String(category == null ? '' : category).replace(/\s+/g, '');
+  if (!k) return false;
+  return /카드(대금|결[제재](출금|대금)?|청구|값)/.test(k);
+}
+/* 이 지출이 카드 대금 결제 기록인지 (지출 내역만) */
+function isCardSettlementEntry(data, entry){
+  if (!entry || entry.type !== 'expense' || isInstEntry(entry)) return false;
+  return isCardSettlementCategory(data && data.meta, entry.category);
+}
+/* 이 지출이 실제로 빠져나가는 계좌 — 체크카드는 카드에 연결된 계좌가 우선이고,
+   카드결제출금 내역은 출금계좌가 비어 있으면 그 카드의 결제계좌(cardSettleAccount)로 연결한다. */
 function entryAccountId(data, entry){
   if (!entry) return '';
   var linked = entry.type === 'expense' ? cardLinkedAccount(data, entry.method) : '';
-  return linked || entry.account || '';
+  if (linked) return linked;
+  if (entry.account) return entry.account;
+  if (entry.type === 'expense' && isCardSettlementCategory(data && data.meta, entry.category)){
+    return cardSettleAccount(data, entry.method);
+  }
+  return '';
 }
-/* 카드 유형·계좌 저장. 신용카드는 결제계좌가 있을 때만 남기고(기본값이라 비어 있으면 지운다). */
+/* 카드 유형·계좌 저장. 신용카드는 결제계좌·직접 기록 설정이 있을 때만 남기고(기본값이라 비어 있으면 지운다).
+   v2.49 — 기존에 저장한 대금 출금 방식(withdrawMode)은 유형·계좌를 바꿔도 잃지 않는다. */
 function setCardMeta(data, name, type, account){
   if (!data) return;
   if (!data.meta) data.meta = defaultMeta();
   if (!data.meta.cards) data.meta.cards = {};
   var key = String(name == null ? '' : name);
   if (!key) return;
+  var prev = data.meta.cards[key];
+  var keepMode = (prev && typeof prev === 'object' && prev.withdrawMode === 'manual' && type !== 'debit') ? 'manual' : '';
   if (type === 'debit') data.meta.cards[key] = { type:'debit', account: String(account || '') };
-  else if (account) data.meta.cards[key] = { type:'credit', account: String(account) };
+  else if (account || keepMode){
+    data.meta.cards[key] = { type:'credit', account: String(account || '') };
+    if (keepMode) data.meta.cards[key].withdrawMode = 'manual';
+  }
   else delete data.meta.cards[key];
+}
+/* 대금 출금 방식 저장 — 'manual'이면 withdrawMode:'manual'을 남기고, 'auto'(기본)면 키를 지운다.
+   체크카드는 쓸 때 바로 출금이라 설정하지 않는다. */
+function setCardWithdrawMode(data, name, mode){
+  if (!data) return;
+  if (!data.meta) data.meta = defaultMeta();
+  if (!data.meta.cards) data.meta.cards = {};
+  var key = String(name == null ? '' : name);
+  if (!key) return;
+  var cm = cardMetaOf(data, key);
+  if (cm.type === 'debit') return;
+  if (mode === 'manual'){
+    var cur = (data.meta.cards[key] && typeof data.meta.cards[key] === 'object') ? data.meta.cards[key] : {};
+    data.meta.cards[key] = { type:'credit', account: String(cur.account || cm.account || ''), withdrawMode:'manual' };
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(data.meta.cards, key)){
+    var c2 = data.meta.cards[key];
+    if (c2 && typeof c2 === 'object' && c2.type !== 'debit'){
+      if (!c2.account) delete data.meta.cards[key];
+      else delete c2.withdrawMode;
+    }
+  }
 }
 
 /* ---------- 항목 순서 (항목 설정 ▲▼) ----------
@@ -2161,27 +2218,28 @@ function dayTotals(entries){
   (entries || []).forEach(function(e){
     if (!e || !e.date) return;
     var t = map[e.date] || (map[e.date] = {
-      expense:0, income:0, transfer:0, inst:0,
-      expenseCount:0, incomeCount:0, transferCount:0, instCount:0, count:0
+      expense:0, income:0, transfer:0, inst:0, cardpay:0,
+      expenseCount:0, incomeCount:0, transferCount:0, instCount:0, cardpayCount:0, count:0
     });
     var amt = Math.round(Number(e.amount) || 0);
     t.count++;
     if (e.type === 'income'){ t.income += amt; t.incomeCount++; return; }
     if (e.type === 'transfer'){ t.transfer += amt; t.transferCount++; return; }
     if (isInstEntry(e)){ t.inst += amt; t.instCount++; return; }  /* 원금은 지출 합계에서 뺀다 */
+    if (isCardSettlementCategory(null, e.category)){ t.cardpay += amt; t.cardpayCount++; return; }  /* v2.49 카드결제출금은 소비 합계에서 뺀다 */
     t.expense += amt; t.expenseCount++;
   });
   return map;
 }
 function monthTotals(entries){
   var map = dayTotals(entries);
-  var out = { expense:0, income:0, transfer:0, inst:0, count:0, days:0 };
+  var out = { expense:0, income:0, transfer:0, inst:0, cardpay:0, count:0, days:0 };
   Object.keys(map).forEach(function(k){
     var t = map[k];
     out.expense += t.expense; out.income += t.income;
-    out.transfer += t.transfer; out.inst += t.inst;
+    out.transfer += t.transfer; out.inst += t.inst; out.cardpay += t.cardpay;
     out.count += t.count;
-    if (t.expense || t.income || t.transfer || t.inst) out.days++;
+    if (t.expense || t.income || t.transfer || t.inst || t.cardpay) out.days++;
   });
   out.net = out.income - out.expense;
   return out;
@@ -2480,6 +2538,7 @@ function computeCycle(key, data, today, opts){
     if (e.type === 'transfer') { transferTotal += amt; transferCount++; return; }
     if (e.type === 'income') { income += amt; return; }
     if (isInstEntry(e)) return;   /* 할부 원금: 회차 금액으로만 잡는다 */
+    if (isCardSettlementEntry(data, e)) return;   /* v2.49 카드결제출금: 실제 출금 기록은 소비 합계에 이중으로 더하지 않는다 */
     variable += amt;
     if (meta.savingCategory && e.category === meta.savingCategory) saving += amt;
     if (focusOn[e.category]) { dateTotal += amt; dateCount++; }
@@ -2527,7 +2586,7 @@ function computeCycle(key, data, today, opts){
     key: key, range: range, today: t,
     entries: entries,
     recurring: recur,
-    expenseEntries: entries.filter(function(e){ return e.type === 'expense' && !isInstEntry(e); }),
+    expenseEntries: entries.filter(function(e){ return e.type === 'expense' && !isInstEntry(e) && !isCardSettlementEntry(data, e); }),
     instEntries: instEntries,
     incomeEntries: entries.filter(function(e){ return e.type === 'income'; }),
     transferEntries: entries.filter(function(e){ return e.type === 'transfer'; }),
@@ -2571,6 +2630,7 @@ function weekStats(week, data, key, today, opts){
     var d = dateFromYmd(en.date);
     if (!d || d.getTime() < s.getTime() || d.getTime() > e.getTime()) return;
     if (isInstEntry(en)) return;   /* 할부 원금은 회차로만 잡힌다 */
+    if (isCardSettlementEntry(data, en)) return;   /* v2.49 카드결제출금은 소비 통계에서 뺀다 */
     var amt = Number(en.amount) || 0;
     if (en.type === 'transfer') { lines.push({ kind:'transfer', name: en.memo || transferLabel(en, data), amount: amt, date: d }); return; }
     if (en.type === 'income') { income += amt; lines.push({ kind:'income', name: en.memo || en.category, amount: amt, date: d }); return; }
@@ -2620,7 +2680,8 @@ function isSavingOrCardPay(meta, category){
   var k = String(category == null ? '' : category);
   if (!k) return false;
   if (meta && meta.savingCategory && k === meta.savingCategory) return true;
-  return /카드\s*대금|카드결제|카드청구|카드값/.test(k);
+  /* v2.49 — 카드결제출금·카드결재출금·카드대금·카드청구·카드값 모두 카드 대금 결제성 지출 */
+  return isCardSettlementCategory(meta, k);
 }
 function weekPureLines(w, data){
   var meta = (data && data.meta) || defaultMeta();
@@ -2646,7 +2707,7 @@ function methodBreakdown(data, key, today, opts){
     return map[m];
   }
   entriesInCycle(data, key).forEach(function(e){
-    if (e.type !== 'expense' || isInstEntry(e)) return;
+    if (e.type !== 'expense' || isInstEntry(e) || isCardSettlementEntry(data, e)) return;
     var o = ensure(e.method || '기타');
     var amt = Number(e.amount) || 0;
     o.variable += amt; o.total += amt; o.count++;
@@ -2767,11 +2828,30 @@ function cardBillingWindow(startDay, payDate){
     fullLabel: start.getFullYear() + '.' + fmtMd(start) + ' ~ ' + end.getFullYear() + '.' + fmtMd(end)
   };
 }
-/* 임의의 기간 안에서 그 결제수단으로 잡히는 금액 (변동 + 고정 + 구독 + 할부) */
+/* ---------- 카드결제출금 실제 기록 매칭 (v2.49) ----------
+   그 카드의 결제일(dueDate) 앞뒤 10일 안에 들어온 「카드결제출금」 내역을 그 청구의 실제 출금으로 본다.
+   (결제일 당일 출금·미리 낸 경우·주말 보정으로 하루 밀린 경우까지 포함) */
+var CARD_SETTLE_MATCH_DAYS = 10;
+function cardSettlementEntries(data, method, dueDate){
+  if (!dueDate) return [];
+  var t0 = dateFromYmd(ymd(dueDate));
+  if (!t0) return [];
+  var name = String(method == null ? '' : method);
+  var lim = CARD_SETTLE_MATCH_DAYS * 86400000;
+  return ((data && data.entries) || []).filter(function(e){
+    if (!isCardSettlementEntry(data, e)) return false;
+    if (String(e.method || '') !== name) return false;
+    var d = dateFromYmd(e.date);
+    if (!d) return false;
+    return Math.abs(d.getTime() - t0.getTime()) <= lim;
+  });
+}
+/* 임의의 기간 안에서 그 결제수단으로 잡히는 금액 (변동 + 고정 + 구독 + 할부)
+   v2.49 — 카드결제출금 내역은 카드 사용분이 아니라 결제 기록이므로 더하지 않는다. */
 function cardAmountsInRange(data, method, range){
   var res = { variable:0, fixed:0, sub:0, installment:0, total:0, count:0 };
   (data.entries || []).forEach(function(e){
-    if (e.type !== 'expense' || isInstEntry(e) || (e.method || '기타') !== method) return;
+    if (e.type !== 'expense' || isInstEntry(e) || isCardSettlementEntry(data, e) || (e.method || '기타') !== method) return;
     var d = dateFromYmd(e.date);
     if (!d || !inRange(d, range)) return;
     res.variable += Number(e.amount) || 0; res.count++;
@@ -2828,11 +2908,19 @@ function cardBillingReport(data, key, today){
     var due = !debit && startOfDay(actualPayDate).getTime() <= t.getTime();
     var payLabel = fmtDateShort(actualPayDate) + ' 결제' +
       (sd && !sameYmd(actualPayDate, rawPayDate) ? ' (주말이라 ' + fmtMd(rawPayDate) + '에서 미룸)' : '');
+    var settleAcc = debit ? '' : cardSettleAccount(data, m);
+    var wm = debit ? 'auto' : cardWithdrawMode(data, m);
+    var settleEntries = debit ? [] : cardSettlementEntries(data, m, actualPayDate);
+    var settledAmount = settleEntries.reduce(function(s, e){ return s + (Number(e.amount) || 0); }, 0);
+    var settled = settleEntries.length > 0;
     return {
       method: m, startDay: sd, payDay: cfg.payDay, payDate: actualPayDate, rawPayDate: rawPayDate,
       actualPayDate: actualPayDate, calendarPayDate: rawPayDate, dueDate: actualPayDate, due: due,
       window: win, amounts: amt, debit: debit,
-      settle: debit ? '' : cardSettleAccount(data, m),
+      settle: settleAcc,
+      withdrawMode: wm, settled: settled, settledAmount: settledAmount, settledDiff: settledAmount - amt.total,
+      settledCount: settleEntries.length, settleEntries: settleEntries,
+      autoWithdrawn: !debit && wm === 'auto' && due && !!settleAcc && !settled,
       billingLabel: debit ? '즉시 출금' : cardBillingLabel(sd),
       payLabel: debit ? '즉시 출금' : payLabel,
       windowLabel: sd ? (fmtMd(win.start) + ' ~ ' + fmtMd(win.end)) : '결산 주기 ' + cycleR.shortLabel,
@@ -2845,32 +2933,69 @@ function cardBillingReport(data, key, today){
   var debits = rows.filter(function(x){ return x.debit; }).sort(byTotal);
   var others = rows.filter(function(x){ return x.startDay === 0 && !x.debit; }).sort(byTotal);
   var sum = function(list){ return list.reduce(function(s, x){ return s + x.total; }, 0); };
-  var dueCards = cards.filter(function(x){ return x.due; });
-  var soonCards = cards.filter(function(x){ return !x.due; });
+  /* 자동 계산 출금으로 이미 빠져나간 카드 / 실제 카드결제출금 기록으로 정산된 카드 / 아직 예정인 카드 */
+  var dueCards = cards.filter(function(x){ return x.autoWithdrawn; });
+  var settledCards = cards.filter(function(x){ return x.settled; });
+  var manualPendingCards = cards.filter(function(x){ return x.withdrawMode === 'manual' && !x.settled; });
+  var soonCards = cards.filter(function(x){ return !x.autoWithdrawn && !x.settled; });
   rows.sort(byTotal);
   return {
     rows: rows, cards: cards, debits: debits, others: others, payDate: payDate, cycleKey: key,
-    dueCards: dueCards, soonCards: soonCards,
+    dueCards: dueCards, soonCards: soonCards, settledCards: settledCards,
     dueTotal: sum(dueCards.filter(function(x){ return !!x.settle; })),
     dueNoAccountTotal: sum(dueCards.filter(function(x){ return !x.settle; })),
     soonTotal: sum(soonCards),
+    settledTotal: settledCards.reduce(function(s, x){ return s + x.settledAmount; }, 0),
+    settledDiffTotal: settledCards.reduce(function(s, x){ return s + x.settledDiff; }, 0),
+    manualPendingTotal: sum(manualPendingCards),
+    manualDuePendingTotal: sum(manualPendingCards.filter(function(x){ return x.due; })),
     total: sum(cards), debitTotal: sum(debits), otherTotal: sum(others), allTotal: sum(rows)
   };
 }
 /* 이 결산의 신용카드 청구액을 결제계좌별로 모은다.
    카드마다 자기 이용기간·결제일로 계산한 금액(cardBillingReport)을 그대로 쓰고,
    체크카드는 즉시 출금이라 여기에 넣지 않는다(계좌의 정기 예정액에도 안 잡힌다).
-   결제일이 이미 도래해 잔액에서 빼버린 청구분(due)은 '예정'에서 빼서 이중으로 세지 않는다. */
+   · 자동 계산 출금 카드: 결제일이 도래해 잔액에서 빼버린 청구분(due)은 '예정'에서 뺀다.
+   · v2.49 직접 기록 카드: 결제일이 지나도 자동으로 빼지 않으므로 '예정(참고)'으로 계속 넣되,
+     같은 결제일에 「카드결제출금」 실제 기록이 이미 들어온 카드(settled)는 예정에서 빼 이중 표시를 막는다. */
 function cardChargesByAccount(data, key, today){
   var rep = cardBillingReport(data, key, today);
   var map = {};
   rep.rows.forEach(function(r){
-    if (r.debit || !r.settle || !(r.total > 0) || r.due) return;
+    if (r.debit || !r.settle || !(r.total > 0)) return;
+    if (r.settled) return;                               /* 실제 카드결제출금 기록이 있으면 출금 완료(실제) */
+    if (r.due && r.withdrawMode !== 'manual') return;   /* 자동 계산 출금 완료 */
     if (!map[r.settle]) map[r.settle] = { total: 0, cards: [] };
     map[r.settle].total += r.total;
     map[r.settle].cards.push({
       method: r.method, total: r.total, count: r.count, payDate: r.dueDate,
-      payLabel: r.payLabel, billingLabel: r.billingLabel, windowLabel: r.windowLabel
+      payLabel: r.payLabel, billingLabel: r.billingLabel, windowLabel: r.windowLabel,
+      withdrawMode: r.withdrawMode, due: r.due
+    });
+  });
+  return map;
+}
+/* 이 결산의 카드 청구와 연결된 「카드결제출금」 실제 기록을 계좌별로 모은다 — 계좌별 보기의
+   '카드 대금 출금 완료(실제 기록)' 패널에 쓰인다. */
+function cardSettledByAccount(data, key, today){
+  var rep = cardBillingReport(data, key, today);
+  var map = {};
+  var seen = {};
+  rep.rows.forEach(function(r){
+    if (r.debit || !r.settled) return;
+    (r.settleEntries || []).forEach(function(e){
+      if (!e || seen[e.id]) return;
+      seen[e.id] = true;
+      var acc = entryAccountId(data, e) || r.settle;
+      if (acc && !accountById(data, acc)) acc = '';
+      if (!acc) return;
+      if (!map[acc]) map[acc] = { total: 0, cards: [] };
+      var amt = Number(e.amount) || 0;
+      map[acc].total += amt;
+      map[acc].cards.push({
+        method: r.method, amount: amt, computed: r.total, diff: amt - r.total,
+        date: e.date, entryId: e.id, payDate: r.dueDate
+      });
     });
   });
   return map;
@@ -2907,6 +3032,8 @@ function cardWithdrawalList(data, today){
     var rep = cardBillingReport(data, key, t);
     rep.rows.forEach(function(r){
       if (r.debit || !r.settle || !(r.total > 0) || !r.due) return;
+      if (r.withdrawMode === 'manual') return;   /* v2.49 직접 기록 모드 — 자동으로 빼지 않는다 */
+      if (r.settled) return;                     /* 실제 카드결제출금 기록이 있으면 그것만 잔액에서 빠진다 */
       if (!accountById(data, r.settle)) return;   /* 결제계좌가 지워졌으면 빼지 않는다 */
       out.push({
         account: r.settle, method: r.method, amount: r.total, count: r.count,
@@ -2972,6 +3099,7 @@ function accountFlows(data, key, today){
   var t = startOfDay(today || new Date());
   var ents = entriesInCycle(data, key);
   var charges = cardChargesByAccount(data, key, t);
+  var settledMap = cardSettledByAccount(data, key, t);
   var withdrawals = cardWithdrawalList(data, t);
   return (data.accounts || []).map(function(acc){
     var inflow = 0, outflow = 0, count = 0, transferIn = 0, transferOut = 0;
@@ -3013,6 +3141,7 @@ function accountFlows(data, key, today){
     });
     schedItems.sort(function(a, b){ return a.date - b.date; });
     var charge = charges[acc.id] || { total: 0, cards: [] };
+    var settled = settledMap[acc.id] || { total: 0, cards: [] };
     var mine = withdrawals.filter(function(w){ return w.account === acc.id; });
     var withdrawn = mine.reduce(function(s, w){ return s + w.amount; }, 0);
     var balance = accountBalance(acc, data, t, withdrawals);
@@ -3023,6 +3152,7 @@ function accountFlows(data, key, today){
       balance: balance,
       cardTotal: charge.total, cardCards: charge.cards,
       cardWithdrawn: withdrawn, cardWithdrawnList: mine,
+      cardSettled: settled.total, cardSettledCards: settled.cards,
       expectedOut: expectedOut, expectedBalance: balance - expectedOut
     };
   });
@@ -3131,6 +3261,10 @@ function normalizeData(raw){
       d.meta.expenseCategories = m.expenseCategories.filter(function(c){ return c && c.key; }).map(function(c){
         return { key: String(c.key), icon: c.icon || '🏷️', color: c.color || '#94a3b8' };
       });
+      /* v2.49 — 카드결제출금 분류가 아직 없으면 맨 뒤에 하나 붙여 사용자가 바로 고를 수 있게 한다 */
+      if (!d.meta.expenseCategories.some(function(c){ return isCardSettlementCategory(null, c.key); })){
+        d.meta.expenseCategories.push({ key: CARD_SETTLE_CATEGORY, icon: '💳', color: '#64748b' });
+      }
     }
     if (Array.isArray(m.incomeCategories) && m.incomeCategories.length){
       d.meta.incomeCategories = m.incomeCategories.filter(function(c){ return c && c.key; }).map(function(c){
@@ -3147,8 +3281,12 @@ function normalizeData(raw){
         if (!c || typeof c !== 'object') return;
         var acc = c.account ? String(c.account) : '';
         if (c.type === 'debit'){ d.meta.cards[String(k)] = { type:'debit', account: acc }; return; }
-        /* 신용카드는 결제계좌가 있을 때만 남긴다 (기본값이라 비어 있으면 저장하지 않는다) */
-        if (acc) d.meta.cards[String(k)] = { type:'credit', account: acc };
+        /* 신용카드는 결제계좌나 직접 기록 설정이 있을 때만 남긴다 (기본값이라 비어 있으면 저장하지 않는다) */
+        var wm = c.withdrawMode === 'manual' ? 'manual' : '';
+        if (acc || wm){
+          d.meta.cards[String(k)] = { type:'credit', account: acc };
+          if (wm) d.meta.cards[String(k)].withdrawMode = 'manual';
+        }
       });
     }
     /* 옛 설정(dateCategory 하나)은 집중 집계·빠른 필터의 기본값으로 옮겨 읽는다. */
@@ -4283,6 +4421,9 @@ var CARD_ALERT_INCOME_RE = /(입금|수입|급여|이자\s*입금|배당\s*지�
 var CARD_ALERT_DECLINE_RE = /(거절|한도\s*초과|잔액\s*부족|사용\s*정지|분실|도난|승인\s*실패|결제\s*실패|비밀번호\s*오류)/;
 var CARD_ALERT_CANCEL_RE = /(승인\s*취소|결제\s*취소|취소\s*승인|매입\s*취소|부분\s*취소|전액\s*취소|환불|취소)/;
 var CARD_ALERT_NOTICE_RE = /(청구|명세서|결제\s*예정|이용\s*내역|이벤트|혜택|당첨|안내|공지|광고|쿠폰|포인트\s*소멸)/;
+/* v2.49 — 카드 대금(결제대금) 출금 알림. '청구·명세서·안내' 없이 출금/결제만 있어도
+   일반 소비가 아니라 카드결제출금이다(예: "현대카드 결제대금 540,000원 출금", "KB국민카드 카드대금 320,000원 자동출금"). */
+var CARD_BILL_PAYMENT_RE = /(카드\s*(결[제재]\s*)?(대금|청구|값)|카드\s*결[제재]\s*(출금|대금)|결[제재]\s*대금|청구\s*금액|자동\s*출금.*카드|카드.*자동\s*출금)/;
 var CARD_ALERT_AMOUNT_NOISE = /(잔액|잔여|누적|한도|포인트|캐시백|마일리지|할인|예상|이후|잔금|합계|총\s*금액)/;
 
 /* 앱 이름·본문에 나오는 카드사 이름 — 보유 결제수단 이름이 그대로 나오면 그것을 먼저 쓴다 */
@@ -4464,6 +4605,24 @@ function parseCardNotification(item, data){
   if (CARD_ALERT_INCOME_RE.test(flat)){ p.kind = 'income'; p.reason = '입금 알림'; return p; }
   if (CARD_ALERT_DECLINE_RE.test(flat)){ p.kind = 'declined'; p.reason = '승인 거절·실패 알림'; return p; }
   if (CARD_ALERT_CANCEL_RE.test(flat)){ p.kind = 'cancel'; p.reason = '취소·환불 알림'; return p; }
+  /* v2.49 — 카드 대금(결제대금) 출금 알림: 카드별 대금 출금 방식에 따라 처리한다.
+     manual(직접 기록) 카드는 「카드결제출금」 내역으로 넣고(결제계좌에서 실제 금액만 차감),
+     auto(자동 계산 출금) 카드는 planCardAlerts 에서 건너뛴다(이미 자동 차감 — 이중 차감 방지). */
+  var billHit = CARD_BILL_PAYMENT_RE.test(flat) &&
+    CARD_ALERT_PAY_RE.test(hay) &&
+    !(CARD_ALERT_NOTICE_RE.test(flat) && !/출금/.test(flat));
+  if (billHit){
+    if (!(p.amount > 0)){ p.kind = 'other'; p.reason = '금액을 찾지 못함'; return p; }
+    p.cardBill = true;
+    p.billMode = cardWithdrawMode(data, p.method);
+    p.category = '카드결제출금';
+    p.merchant = '카드대금';
+    p.installmentMonths = 0;
+    p.kind = 'payment';
+    p.ok = true;
+    p.reason = p.billMode === 'manual' ? '카드결제출금 내역으로 기록' : '자동 계산 출금 카드라 건너뜀';
+    return p;
+  }
   if (CARD_ALERT_NOTICE_RE.test(flat) && !/승인/.test(flat)){ p.kind = 'notice'; p.reason = '결제 알림이 아닌 안내'; return p; }
   if (!CARD_ALERT_PAY_RE.test(hay)){ p.kind = 'other'; p.reason = '결제 문구 없음'; return p; }
   if (!(p.amount > 0)){ p.kind = 'other'; p.reason = '금액을 찾지 못함'; return p; }
@@ -4477,17 +4636,20 @@ function cardAlertEntry(p, data, stamp){
   var method = p && p.method ? String(p.method) : '';
   /* 결제수단을 못 알아보면 '기타'로 둔다 — '현금'으로 두면 계좌 잔액이 줄어 버린다 */
   if (!method) method = '기타';
+  var bill = !!(p && p.cardBill);
+  var settleAccount = '';
+  if (bill && p.billMode === 'manual' && method !== '기타') settleAccount = cardSettleAccount(data, method);
   return {
     id: uid(),
     date: (p && p.date) || ymd(new Date()),
     type: 'expense',
-    category: (p && p.category) || '기타',
+    category: bill ? '카드결제출금' : ((p && p.category) || '기타'),
     method: method,
-    account: '',
+    account: settleAccount,
     toAccount: '',
     amount: Math.max(0, Math.round(Number(p && p.amount) || 0)),
-    memo: String((p && p.merchant) || '').slice(0, 40),
-    instMonths: Math.max(0, Math.round(Number(p && p.installmentMonths) || 0)),
+    memo: bill ? '카드대금' : String((p && p.merchant) || '').slice(0, 40),
+    instMonths: bill ? 0 : Math.max(0, Math.round(Number(p && p.installmentMonths) || 0)),
     instId: '',
     src: 'card',
     receivedAt: cardAlertText(p && p.receivedAt),
@@ -4666,6 +4828,7 @@ function cardAlertSkipCopy(p, reason, extra){
 /* 알림 1건의 건너뜀 사유 — 파서 테스트·붙여넣기 화면에서 planCardAlerts 와 같은 기준으로 보여 준다. */
 function cardAlertSkipCheck(p, data, existing){
   if (!p || !p.ok) return null;
+  if (p.cardBill && p.billMode === 'auto') return cardAlertSkipCopy(p, 'card_bill_auto');
   var e = cardAlertEntry(p, data);
   var list = existing || (data && data.entries) || [];
   if (cardAlertIsDuplicate(e, list)) return cardAlertSkipCopy(p, 'duplicate');
@@ -4680,6 +4843,7 @@ function cardAlertSkipSummary(skipped){
   var list = skipped || [];
   if (!list.length) return '';
   var recur = list.filter(function(p){ return p && p.skipReason === 'recurring'; });
+  var billAuto = list.filter(function(p){ return p && p.skipReason === 'card_bill_auto'; });
   var parts = [];
   if (recur.length){
     var names = recur.map(function(p){ return String(p.matchedName || ''); }).filter(Boolean);
@@ -4689,7 +4853,8 @@ function cardAlertSkipSummary(skipped){
     }
     parts.push('구독·고정지출 중복으로 건너뜀 ' + recur.length + '건' + nameText);
   }
-  var rest = list.length - recur.length;
+  if (billAuto.length) parts.push('카드 대금 자동 출금으로 건너뜀 ' + billAuto.length + '건');
+  var rest = list.length - recur.length - billAuto.length;
   if (rest > 0) parts.push(rest + '건 건너뜀');
   return ' · ' + parts.join(' · ');
 }
@@ -4705,6 +4870,10 @@ function planCardAlerts(parsed, data){
   for (var i = 0; i < list.length; i++){
     var p = list[i];
     if (!p || !p.ok){ skipped.push(p); continue; }
+    /* v2.49 — 자동 계산 출금 카드의 카드대금 알림은 이미 계산으로 빠지므로 건너뛴다 */
+    if (p.cardBill && p.billMode === 'auto'){
+      skipped.push(cardAlertSkipCopy(p, 'card_bill_auto')); continue;
+    }
     var e = cardAlertEntry(p, data);
     if (cardAlertIsDuplicate(e, existing) || cardAlertIsDuplicate(e, add)){
       skipped.push(cardAlertSkipCopy(p, 'duplicate')); continue;
@@ -5238,8 +5407,13 @@ function cardAlertBodyTemplate(token){
     } else if (p.skipReason === 'recurring'){
       skipHtml = '<div class="hint" style="color:var(--warn-fg)">구독·고정지출 중복으로 건너뜀 · <b>' + esc(p.matchedName || '') + '</b>' +
         (p.recurringLabel ? ' (' + esc(p.recurringLabel) + ')' : '') + '에 이미 포함돼 있어요</div>';
+    } else if (p.skipReason === 'card_bill_auto'){
+      skipHtml = '<div class="hint" style="color:var(--warn-fg)">카드 대금 자동 출금으로 건너뜀 · 이 카드는 「자동 계산 출금」이라 청구일에 자동으로 빠져요 (⚙ 카드 설정에서 「직접 기록」으로 바꿀 수 있어요)</div>';
     }
-    return skipHtml +
+    var billHtml = (p.cardBill && p.billMode === 'manual')
+      ? '<div class="hint" style="color:var(--pos)">「카드결제출금」으로 넣어요 · 결제계좌에서 실제 금액만 빠지고 소비 합계에는 더하지 않아요</div>'
+      : '';
+    return skipHtml + billHtml +
       '<div class="sc-row"><span>금액</span><b>' + won(p.amount) + '원</b></div>' +
       '<div class="sc-row"><span>분류</span><b>' + esc(p.category) + '</b></div>' +
       '<div class="sc-row"><span>결제수단</span><b>' + esc(p.method || '기타') + '</b></div>' +
@@ -5370,6 +5544,10 @@ function cardAlertBodyTemplate(token){
     if (!text.trim()){ toast('알림 문구를 붙여넣어 주세요'); return; }
     var p = parseCardNotification({ title:'', body:text, received_at:new Date().toISOString() }, state.data);
     if (!p.ok){ toast('자동 입력하지 않는 알림이에요 · ' + (p.reason || '알 수 없는 알림')); return; }
+    if (p.cardBill && p.billMode === 'auto'){
+      toast('자동 계산 출금 카드라 카드대금 알림은 건너뜀 · ⚙ 카드 설정에서 「직접 기록」으로 바꿀 수 있어요');
+      return;
+    }
     /* v2.46 — 활성 구독·고정지출과 같은 주기·금액·이름이면 결산에 이미 합산되므로 채우지 않고 건너뛴다 */
     var rec = cardAlertRecurringMatch(p, cardAlertEntry(p, state.data), state.data);
     if (rec){
@@ -6140,12 +6318,14 @@ function cardAlertBodyTemplate(token){
   function cardBillingView(c){
     var rep = cardBillingReport(state.data, c.key);
     var cards = rep.cards, grand = rep.total;
-    var subLine = wonUnit(grand) + (rep.dueTotal > 0 ? ' · 출금 완료 ' + wonUnit(rep.dueTotal) : '') +
+    var subLine = wonUnit(grand) + (rep.settledTotal > 0 ? ' · 출금 완료(실제) ' + wonUnit(rep.settledTotal) : '') +
+      (rep.dueTotal > 0 ? ' · 자동 출금 ' + wonUnit(rep.dueTotal) : '') +
       (rep.soonTotal > 0 ? ' · 예정 ' + wonUnit(rep.soonTotal) : '');
     var head = '<div class="card"><div class="card-h"><h2>카드사 청구 · 자동 출금</h2><span class="sub">' + subLine + '</span></div>' +
       '<div class="hint" style="margin-bottom:4px">카드사 이용기간(청구 기준)과 <b>결제일(매월 N일)</b>로 계산합니다. ' +
-      '<b>결제일이 도래한 카드값은 결제계좌 잔액에서 자동으로 빠져나가고</b>(출금 완료), 아직 결제일이 오지 않은 금액은 <b>청구 예정</b>으로만 보여 줍니다. ' +
-      '결제일이 주말이면 다음 평일(토·일 → 월요일)에 결제합니다.</div>';
+      '<b>자동 계산 출금</b> 카드는 결제일이 도래하면 결제계좌 잔액에서 자동으로 빠지고(출금 완료), 아직 결제일이 오지 않은 금액은 <b>청구 예정</b>으로 보여 줍니다. ' +
+      '<b>직접 기록(실제 출금)</b> 카드는 결제일이 지나도 자동으로 빼지 않고, 「카드결제출금」 내역의 <b>실제 출금액</b>만 결제계좌에서 빠집니다. ' +
+      '실제 출금액이 계산값과 다르면 <b>⚙ 카드 설정</b>에서 「직접 기록」으로 바꾸세요. 결제일이 주말이면 다음 평일(토·일 → 월요일)에 결제합니다.</div>';
     var otherNote = rep.others.length
       ? '<div class="hint" style="margin-top:10px">카드 외 결제(현금·계좌이체 등)는 급여일 결산 기준 ' + wonUnit(rep.otherTotal) + '입니다.' +
         rep.others.map(function(o){ return '<br>· ' + esc(o.method) + ' ' + wonUnit(o.total); }).join('') + '</div>'
@@ -6168,9 +6348,28 @@ function cardAlertBodyTemplate(token){
     var cardsHtml = cards.map(function(r){
       var share = grand > 0 ? Math.round(r.total / grand * 100) : 0;
       var settleName = r.settle ? accountName(r.settle) : '';
-      var dueBadge = r.due
-        ? (r.settle ? '<span class="badge ok">출금 완료</span>' : '<span class="badge grey">결제일 지남</span>')
-        : '<span class="badge grey">청구 예정</span>';
+      var manualMode = r.withdrawMode === 'manual';
+      var dueBadge;
+      if (r.settled){
+        dueBadge = '<span class="badge ok">출금 완료(실제)</span>';
+      } else if (manualMode){
+        dueBadge = r.due ? '<span class="badge warn">직접 기록 대기</span>' : '<span class="badge grey">청구 예정 · 직접 기록</span>';
+      } else {
+        dueBadge = r.due
+          ? (r.settle ? '<span class="badge ok">출금 완료</span>' : '<span class="badge grey">결제일 지남</span>')
+          : '<span class="badge grey">청구 예정</span>';
+      }
+      /* v2.49 — 계산된 청구액 vs 실제 「카드결제출금」 기록액 비교 배지 */
+      var compareLine = r.settled
+        ? '<div class="mcard-pay" style="flex-wrap:wrap"><span>계산 <b>' + won(r.total) + '원</b></span>' +
+            '<span>· 실제 출금 <b>' + won(r.settledAmount) + '원</b></span>' +
+            '<span class="badge ' + (r.settledDiff === 0 ? 'ok' : 'warn') + '">' +
+            (r.settledDiff === 0 ? '차이 없음' : ('차이 ' + (r.settledDiff > 0 ? '+' : '−') + won(Math.abs(r.settledDiff)) + '원')) +
+            '</span></div>'
+        : (manualMode
+          ? '<div class="mcard-pay" style="flex-wrap:wrap"><span class="badge warn">직접 기록</span>' +
+            '<span>' + (r.due ? '결제일이 지났지만 자동으로 빼지 않았어요 · 「카드결제출금」 내역을 넣으면 실제 금액만 빠집니다' : '결제일이 지나도 자동으로 빼지 않아요 · 「카드결제출금」 내역을 넣으면 실제 금액만 빠집니다') + '</span></div>'
+          : '');
       var segs = ['variable','fixed','sub','installment'].map(function(k){
         var w = r.total > 0 ? r[k] / r.total * 100 : 0;
         return w > 0 ? '<i style="width:' + w + '%;background:' + COMP_COLORS[k] + '"></i>' : '';
@@ -6183,6 +6382,7 @@ function cardAlertBodyTemplate(token){
           '<span class="mcard-name">' + esc(r.method) + '</span><span class="mcard-total num">' + wonUnit(r.total) + '</span></div>' +
         '<div class="mcard-pay">' + dueBadge + '<span>' + esc(r.payLabel) + '</span>' +
           (settleName ? '<span>· 결제계좌 <b>' + esc(settleName) + '</b></span>' : '<span>· 결제계좌 없음</span>') + '</div>' +
+        compareLine +
         '<div class="mcard-bar">' + (segs || '<i style="width:100%;background:var(--card-2)"></i>') + '</div>' +
         '<div class="mlegend">' + legend + '<span style="margin-left:auto">' + share + '%</span></div>' +
         '<div class="btn-row" style="margin-top:9px">' +
@@ -6196,7 +6396,7 @@ function cardAlertBodyTemplate(token){
       '<div class="btn-row" style="margin-top:12px">' +
         '<button class="btn btn-soft" data-action="card-billing">카드 이용기간 설정</button>' +
         '<button class="btn btn-soft" data-action="card-settings">⚙ 카드 설정</button></div>' +
-      '<div class="hint" style="margin-top:8px">카드 이름을 누르면 그 카드 내역만 모아 봅니다. <b>⚙ 카드 설정</b>을 누르면 카드 유형·결제계좌·이용기간·결제일을 한 번에 바꿀 수 있습니다.</div></div>';
+      '<div class="hint" style="margin-top:8px">카드 이름을 누르면 그 카드 내역만 모아 봅니다. <b>⚙ 카드 설정</b>을 누르면 카드 유형·결제계좌·이용기간·결제일·대금 출금 방식을 한 번에 바꿀 수 있습니다.</div></div>';
   }
 
   function cardCycleView(c){
@@ -6231,8 +6431,10 @@ function cardAlertBodyTemplate(token){
           payLine = '<div class="mcard-pay"><span class="badge debit">체크</span><span>쓸 때 연결 계좌에서 바로 출금</span></div>';
         } else {
           var dueD = cardDueDateFor(state.data, r.method, c.key);
+          var wmCycle = cardWithdrawMode(state.data, r.method);
           payLine = '<div class="mcard-pay"><span>' + fmtDateShort(dueD) + ' 결제</span>' +
-            (payName ? '<span>· 결제계좌 <b>' + esc(payName) + '</b></span>' : '<span>· 결제계좌 없음</span>') + '</div>';
+            (payName ? '<span>· 결제계좌 <b>' + esc(payName) + '</b></span>' : '<span>· 결제계좌 없음</span>') +
+            (wmCycle === 'manual' ? '<span class="badge warn">직접 기록(실제 출금)</span>' : '') + '</div>';
         }
       }
       var gear = bank ? '' :
@@ -6717,10 +6919,11 @@ function cardAlertBodyTemplate(token){
   /* ================= account view ================= */
   function accountView(c){
     var flows = accountFlows(state.data, c.key);
-    var totalBal = 0, totalIn = 0, totalOut = 0, totalSched = 0, totalCard = 0, totalPaid = 0;
+    var totalBal = 0, totalIn = 0, totalOut = 0, totalSched = 0, totalCard = 0, totalPaid = 0, totalSettled = 0;
     flows.forEach(function(f){
       totalBal += f.balance; totalIn += f.inflow; totalOut += f.outflow;
       totalSched += f.scheduled; totalCard += f.cardTotal; totalPaid += (f.cardWithdrawn || 0);
+      totalSettled += (f.cardSettled || 0);
     });
 
     var incStocks = includeStocksInAsset(state.data);
@@ -6741,8 +6944,9 @@ function cardAlertBodyTemplate(token){
       '<div class="ah-tog"><span>총 자산에 주식 포함</span>' +
         '<button class="switch' + (incStocks ? ' on' : '') + '" data-action="toggle-asset-stocks" role="switch" aria-checked="' + (incStocks ? 'true' : 'false') + '" aria-label="총 자산에 주식 포함"></button></div>' +
       '<div class="hint" style="margin-top:10px">이번 결산 유입 ' + won(totalIn) + ' · 지출 ' + won(totalOut) + ' · 정기 예정 ' + won(totalSched) + '원' +
-        (totalPaid > 0 ? ' · 카드 출금 ' + won(totalPaid) + '원' : '') +
-        (totalCard > 0 ? ' · 카드 청구 ' + won(totalCard) + '원' : '') +
+        (totalPaid > 0 ? ' · 카드 자동 출금 ' + won(totalPaid) + '원' : '') +
+        (totalSettled > 0 ? ' · 카드 실제 출금 ' + won(totalSettled) + '원' : '') +
+        (totalCard > 0 ? ' · 카드 청구 예정 ' + won(totalCard) + '원' : '') +
         '<br>' + (incStocks
           ? '지금은 주식 평가금액을 총 자산에 더해 보고 있습니다. 아래 📈 주식 · 배당주에서 종목별로도 따로 볼 수 있고, 지출·결산·달력 합계에는 섞이지 않습니다.'
           : '주식은 기본으로 총 자산에 넣지 않고 아래 📈 주식 · 배당주 섹션에서만 따로 봅니다. 지출·결산·달력 합계에는 어떤 경우에도 섞이지 않습니다.') + '</div>' +
@@ -6762,15 +6966,29 @@ function cardAlertBodyTemplate(token){
             '<div class="acc-cards-sum"><em>결제일이 지나 잔액에 이미 반영된 금액입니다.</em></div>' +
           '</div>'
         : '';
-      /* 아직 결제일이 오지 않은 카드값 */
+      /* 아직 결제일이 오지 않은 카드값 — v2.49 직접 기록 카드는 결제일이 지나도 실제 기록 전까지 예정(참고)으로 보인다 */
       var cardBlock = f.cardTotal > 0
         ? '<div class="acc-cards">' +
             '<div class="acc-cards-h"><span>카드 청구 예정</span><b class="num">−' + won(f.cardTotal) + '원</b></div>' +
             '<div class="acc-cards-list">' + f.cardCards.map(function(cr){
-              return esc(cr.method) + ' ' + won(cr.total) + '원 <em>· ' + fmtDateShort(cr.payDate) + ' 결제</em>';
+              return esc(cr.method) + ' ' + won(cr.total) + '원 <em>· ' + fmtDateShort(cr.payDate) + ' 결제</em>' +
+                (cr.withdrawMode === 'manual' ? ' <span class="badge warn">예정(참고)</span>' : '');
             }).join('<br>') + '</div>' +
             '<div class="acc-cards-sum">예상 총 출금 <b class="num">' + won(f.scheduled + f.cardTotal) + '원</b>' +
               ' <em>(정기 ' + won(f.scheduled) + ' + 카드 ' + won(f.cardTotal) + ')</em></div>' +
+          '</div>'
+        : '';
+      /* v2.49 — 「카드결제출금」 실제 기록으로 정산된 카드 대금 */
+      var settledList = f.cardSettledCards || [];
+      var settledBlock = settledList.length
+        ? '<div class="acc-cards is-paid">' +
+            '<div class="acc-cards-h"><span>카드 대금 출금 완료 (실제 기록)</span><b class="num neg">−' + won(f.cardSettled || 0) + '원</b></div>' +
+            '<div class="acc-cards-list">' + settledList.slice(0, 3).map(function(sr){
+              var df = sr.diff === 0 ? '계산과 같음' : ('계산 대비 ' + (sr.diff > 0 ? '+' : '−') + won(Math.abs(sr.diff)) + '원');
+              return '✓ ' + esc(sr.method) + ' <em>실제 ' + won(sr.amount) + '원 · ' + df + '</em>';
+            }).join('<br>') +
+              (settledList.length > 3 ? '<br>… 그 앞 ' + (settledList.length - 3) + '건' : '') + '</div>' +
+            '<div class="acc-cards-sum"><em>「카드결제출금」 내역의 실제 금액이 이 계좌 잔액에서 이미 차감됐습니다.</em></div>' +
           '</div>'
         : '';
       /* 이 계좌에서 나가는 정기 결제 항목 — 합계만 보여 주면 무엇이 빠지는지 알 수 없어 이름까지 적는다.
@@ -6800,6 +7018,7 @@ function cardAlertBodyTemplate(token){
         '</div>' +
         schedBlock +
         paidBlock +
+        settledBlock +
         cardBlock +
         ((f.transferIn || f.transferOut) ? '<div class="hint" style="margin-top:6px">이체 ' +
           (f.transferIn ? '입금 ' + won(f.transferIn) + '원' : '') +
@@ -6817,8 +7036,9 @@ function cardAlertBodyTemplate(token){
       (flows.length ? cards : '<div class="empty"><div class="e-ico">🏦</div><div class="e-t">등록된 계좌가 없어요</div><div class="e-s">계좌를 추가하면 잔액과 흐름을 볼 수 있습니다.</div></div>') +
       '<button class="btn btn-soft btn-block" data-action="add-account" style="margin-top:12px">' + ICO.plus + ' 계좌 추가</button>' +
       '<div class="hint" style="margin-top:10px">잔액은 초기 잔액 + 기록된 수입·지출·이체 + 잔액 수정으로 계산됩니다. ' +
-        '<b>카드 대금 자동 출금</b>은 결제일(매월 N일, 주말이면 다음 평일)이 도래한 신용카드 청구액으로, 이미 잔액에서 빠져 있습니다. ' +
+        '<b>카드 대금 자동 출금</b>은 결제일(매월 N일, 주말이면 다음 평일)이 도래한 <b>자동 계산 출금</b> 카드의 청구액으로, 이미 잔액에서 빠져 있습니다. ' +
         '<b>카드 청구 예정</b>은 아직 결제일이 오지 않은 금액이라 잔액에서 미리 깎지 않고 <b>예상 잔액</b>에만 뺄니다. ' +
+        '<b>직접 기록(실제 출금)</b> 카드(예정(참고))는 자동으로 빼지 않고, 「카드결제출금」 내역의 실제 금액만 계좌 잔액에서 차감합니다. ' +
         '신용카드로 결제한 고정·구독·할부는 카드 청구에 이미 들어 있어 정기 예정액에 또 잡히지 않고, 카드 대금 출금도 지출로 다시 더하지 않습니다.</div>' +
     '</div>' + stocksCardHtml();
   }
@@ -6960,15 +7180,24 @@ function cardAlertBodyTemplate(token){
     var method = hideMethod ? '' : mSel.value;
     var bankMethod = !hideMethod && isBankMethod(method);
     var debit = !hideMethod && isDebitCard(state.data, method);
-    var showAccount = isTransfer || isIncome || bankMethod;
+    /* v2.49 — 카드결제출금 내역: 카드로 입력해도 출금 계좌 칸을 보여 주고, 비어 있으면 결제계좌를 기본으로 골라 둔다 */
+    var settleCat = !hideMethod && !isIncome && isCardSettlementCategory(meta(), state.entryCategory);
+    var showAccount = isTransfer || isIncome || bankMethod || settleCat;
     document.getElementById('entryAccountField').hidden = !showAccount;
+    if (settleCat && !bankMethod && !aSel.value){
+      var defSettleAcc = cardSettleAccount(state.data, method) || cardLinkedAccount(state.data, method);
+      if (defSettleAcc && accountById(state.data, defSettleAcc)) aSel.value = defSettleAcc;
+    }
 
     /* 결제수단 라벨 옆 한 줄 메모 — v2.20의 긴 카드 안내문을 짧은 표시로 줄이고 전문은 툴팁에 담는다 */
     var methodNote = document.getElementById('entryMethodNote');
     if (methodNote){
       var noteTxt = '', noteTitle = '';
       if (!hideMethod && !bankMethod){
-        if (debit){
+        if (settleCat){
+          noteTxt = '실제 출금';
+          noteTitle = '카드 대금 결제 기록이에요. 카드 쓰기(소비)가 아니라서 소비 합계에는 더하지 않고, 결제계좌 잔액에서 실제 금액만 빠집니다.';
+        } else if (debit){
           var linkedAcc = accountById(state.data, cardLinkedAccount(state.data, method));
           noteTxt = '바로 출금';
           noteTitle = '체크카드 · ' + (linkedAcc ? linkedAcc.name : '연결 계좌 없음') + '에서 바로 출금됩니다. 할부 없이 일시불로 기록해요.';
@@ -6991,12 +7220,12 @@ function cardAlertBodyTemplate(token){
       formEl.classList.toggle('mode-transfer', isTransfer);
     }
 
-    /* 할부: 카드 결제일 때만 고를 수 있다. 체크카드는 즉시 출금이라 일시불만 된다. */
-    var payOk = !hideMethod && !isBankMethod(mSel.value) && !debit;
+    /* 할부: 카드 결제일 때만 고를 수 있다. 체크카드는 즉시 출금이라 일시불만 되고, 카드결제출금은 할부가 아니다. */
+    var payOk = !hideMethod && !isBankMethod(mSel.value) && !debit && !settleCat;
     if (!payOk) state.payMode = 'single';
     if (formEl){
-      var noSide = !isIncome && !isTransfer && !bankMethod && !payOk;
-      formEl.classList.toggle('pay-account', !isIncome && !isTransfer && bankMethod);
+      var noSide = !isIncome && !isTransfer && !bankMethod && !settleCat && !payOk;
+      formEl.classList.toggle('pay-account', !isIncome && !isTransfer && (bankMethod || settleCat));
       formEl.classList.toggle('pay-none', noSide);
     }
     var payField = document.getElementById('entryPayField');
@@ -7022,12 +7251,14 @@ function cardAlertBodyTemplate(token){
     var instField = document.getElementById('entryInstField');
     if (instField) instField.hidden = !(payOk && state.payMode === 'installment');
     updateEntryInstHint();
-    document.getElementById('entryAccountLabel').textContent = isTransfer ? '출금 계좌' : isIncome ? '입금 계좌 (선택)' : '출금 계좌 (선택)';
+    document.getElementById('entryAccountLabel').textContent = isTransfer ? '출금 계좌' : isIncome ? '입금 계좌 (선택)' : (settleCat ? '출금 계좌 (카드 결제계좌)' : '출금 계좌 (선택)');
     document.getElementById('entryAccountHint').textContent = isTransfer
       ? '출금 계좌에서 빠져나가 입금 계좌로 들어갑니다. 수입·지출 합계에는 잡히지 않아요.'
       : isIncome
         ? '수입이 들어온 계좌를 고르면 계좌 잔액에 더해집니다. 카드 수입은 비워 두세요.'
-        : '현금·계좌이체처럼 계좌에서 바로 나가는 결제만 계좌를 고르면 돼요.';
+        : (settleCat
+          ? '「카드결제출금」은 이 계좌 잔액에서 실제 출금액만큼 빠지고 소비 합계에는 더하지 않아요. 비워 두면 그 카드의 결제계좌로 연결해요.'
+          : '현금·계좌이체처럼 계좌에서 바로 나가는 결제만 계좌를 고르면 돼요.');
 
     var seg = document.getElementById('entryTypeSeg');
     $$('button', seg).forEach(function(b){
@@ -7117,7 +7348,9 @@ function cardAlertBodyTemplate(token){
     var account = document.getElementById('entryAccount').value;
     var cardPay = type === 'expense' && !isBankMethod(method);
     var debitPay = type === 'expense' && isDebitCard(state.data, method);
-    if (cardPay) account = '';   /* 카드 결제는 출금계좌를 따로 두지 않는다(&체크는 연결 계좌) */
+    var settlePay = type === 'expense' && isCardSettlementCategory(meta(), state.entryCategory);
+    /* 카드 결제는 출금계좌를 따로 두지 않는다(체크는 연결 계좌). 단 카드결제출금은 결제계좌를 남긴다 */
+    if (cardPay && !settlePay) account = '';
     var toAccount = '';
     var category = state.entryCategory;
     var purchase = type === 'expense' ? purchaseKey(state.entryPurchase) : '';
@@ -7125,7 +7358,7 @@ function cardAlertBodyTemplate(token){
     if (!amount || amount <= 0) { toast('금액을 입력해 주세요'); return; }
     if (!dateFromYmd(date)) { toast('날짜를 확인해 주세요'); return; }
     var instMonths = 0;
-    if (type === 'expense' && state.payMode === 'installment' && !isBankMethod(method) && !debitPay){
+    if (type === 'expense' && state.payMode === 'installment' && !isBankMethod(method) && !debitPay && !settlePay){
       instMonths = entryMonthsFieldValue();
       if (!instMonths) { toast('할부 개월 수를 골라 주세요'); return; }
     }
@@ -7497,6 +7730,7 @@ function cardAlertBodyTemplate(token){
       var dots = '';
       if (t && t.transferCount) dots += '<i class="cdot" title="이체"></i>';
       if (t && t.instCount) dots += '<i class="cdot" title="할부 원금"></i>';
+      if (t && t.cardpayCount) dots += '<i class="cdot" title="카드결제출금"></i>';
       if (ex && ex.fixed) dots += '<i class="cdot fx" title="고정지출"></i>';
       if (ex && ex.sub) dots += '<i class="cdot sb" title="구독"></i>';
       if (ex && ex.installment) dots += '<i class="cdot in" title="할부 회차"></i>';
@@ -7547,8 +7781,8 @@ function cardAlertBodyTemplate(token){
         ].filter(Boolean).join(' · ') + '</div>'
       : '') +
     (mode === 'cycle'
-      ? '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일 당일부터 이 결산 주기 달력에 표시돼요. 결산 탭은 이번 주기 예정분까지 더해 계산해요.</div>'
-      : '<div class="cal-note">이체·할부 원금은 빼고, 고정지출·구독·할부는 결제일 당일부터 달력에 표시돼요.</div>');
+      ? '<div class="cal-note">이체·할부 원금·카드결제출금은 빼고, 고정지출·구독·할부는 결제일 당일부터 이 결산 주기 달력에 표시돼요. 결산 탭은 이번 주기 예정분까지 더해 계산해요.</div>'
+      : '<div class="cal-note">이체·할부 원금·카드결제출금은 빼고, 고정지출·구독·할부는 결제일 당일부터 달력에 표시돼요.</div>');
 
     var dayHtml;
     if (!state.calDay){
@@ -7564,6 +7798,7 @@ function cardAlertBodyTemplate(token){
       if (dt && dt.income) bits.push('수입 ' + wonUnit(dt.income));
       if (dt && dt.transferCount) bits.push('이체 ' + dt.transferCount + '건');
       if (dt && dt.instCount) bits.push('할부 원금 ' + dt.instCount + '건');
+      if (dt && dt.cardpay) bits.push('카드결제출금 ' + wonUnit(dt.cardpay));
       if (dex) bits.push('고정·구독·할부 ' + dex.count + '건');
       var rows = dayList.map(entryRowHtml).join('') +
         (dex ? dex.items.map(calExtraRowHtml).join('') : '');
@@ -8035,7 +8270,7 @@ function cardAlertBodyTemplate(token){
   function cardAccHint(type){
     return type === 'debit'
       ? '체크카드로 쓴 지출이 이 계좌에서 바로 빠져나갑니다. 필수예요.'
-      : '카드 결제일이 도래하면 청구액이 이 계좌에서 자동으로 빠져나가고, 그 전까지는 계좌별 예상 잔액에 예정으로 보여 줍니다. 비워 둬도 됩니다.';
+      : '카드 대금이 이 계좌에서 빠져나갑니다. 자동 계산 출금이면 결제일이 도래할 때 청구액이 빠지고, 직접 기록이면 「카드결제출금」 내역의 실제 금액만 빠집니다. 비워 둬도 됩니다.';
   }
   function modalAccountField(key, method, account, label, hint){
     var info = cardPayInfo(method);
@@ -8133,8 +8368,9 @@ function cardAlertBodyTemplate(token){
     var isTransfer = e.type === 'transfer';
     var hideMethod = isIncome || isTransfer;
     var method = e.method || '';
-    var showAccount = isTransfer || isIncome || isBankMethod(method);
-    var accountLabel = isIncome ? '입금 계좌' : '출금 계좌';
+    var settleCat = e.type === 'expense' && isCardSettlementCategory(meta(), e.category);
+    var showAccount = isTransfer || isIncome || isBankMethod(method) || settleCat;
+    var accountLabel = isIncome ? '입금 계좌' : (settleCat ? '출금 계좌 (카드 결제계좌)' : '출금 계좌');
     return '<form id="sheetForm" autocomplete="off" novalidate class="stack-sm">' +
       '<div class="seg" id="emTypeSeg">' +
         '<button type="button" data-em-type="expense" class="' + (e.type === 'expense' ? 'on expense' : '') + '">지출</button>' +
@@ -8220,22 +8456,33 @@ function cardAlertBodyTemplate(token){
   function cardSettingMethods(){
     return methodList(state.data).filter(function(m){ return !isBankMethod(m); });
   }
+  /* v2.49 — 카드별 대금 출금 방식 안내 문구 */
+  function cardWithdrawHintHtml(mode){
+    if (mode === 'manual'){
+      return '결제일이 지나도 <b>자동으로 빼지 않아요</b>. 「<b>카드결제출금</b>」 내역(직접 입력·은행 알림)을 넣으면 <b>실제 금액만큼만</b> 결제계좌에서 빠지고 소비 합계에는 더하지 않습니다.';
+    }
+    return '결제일이 도래하면 계산된 청구액을 결제계좌에서 <b>자동으로 뺍니다</b>. 실제 출금액이 계산값과 다르면(할인·캐시백·해외승인 등) <b>「직접 기록(실제 출금)」</b>으로 바꾸세요.';
+  }
   /* 이 카드가 이번 청구에 언제 결제되는지·어느 이용기간인지 안내 문구로 */
-  function cardSettingPayHtml(startDay, payDay, method){
+  function cardSettingPayHtml(startDay, payDay, method, mode){
+    var wm = mode === 'manual' ? 'manual' : 'auto';
     var sd = Math.max(0, Math.min(31, Math.round(Number(startDay) || 0)));
     var pd = Math.max(1, Math.min(31, Math.round(Number(payDay) || CARD_PAY_DAY_DEFAULT)));
     var key = state.cycle || cycleKeyForDate(today());
     var p = parseYm(shiftYm(key, 1));
     var pay = cardPayDateIn(p.y, p.m, pd);
     var moved = !sameYmd(pay.actual, pay.raw);
+    var tail = wm === 'manual'
+      ? '「직접 기록」 모드라 결제일이 지나도 자동으로 빼지 않고, 「카드결제출금」 내역의 실제 금액만 결제계좌에서 빠져나갑니다.'
+      : '결제일이 도래하면 결제계좌 잔액에서 자동으로 빠져나갑니다.';
     if (!sd){
       return '결제일 <b>' + fmtDateShort(cyclePayDate(key)) + '</b> (급여일 결산 · 이용기간을 결산 주기 그대로 두면 급여일 결제)<br>' +
-        '급여일 결산 기간에 쓴 금액이 이 날 한 번에 청구되는 것으로 계산합니다.';
+        '급여일 결산 기간에 쓴 금액이 이 날 한 번에 청구되는 것으로 계산합니다. ' + tail;
     }
     var win = cardBillingWindow(sd, pay.raw);
     return '결제일 <b>' + fmtDateShort(pay.actual) + '</b> (매월 ' + pd + '일' +
       (moved ? ' · ' + fmtDateShort(pay.raw) + '이 주말이라 다음 평일' : '') + ') · 이번 청구 이용기간 <b>' + win.label + '</b><br>' +
-      cardBillingLabel(sd) + ' 사용분이 이 날 결제되고, 결제일이 도래하면 결제계좌 잔액에서 자동으로 빠져나갑니다.';
+      cardBillingLabel(sd) + ' 사용분이 이 날 결제되고, ' + tail;
   }
   function cardSettingForm(method){
     var cards = cardSettingMethods();
@@ -8243,6 +8490,7 @@ function cardAlertBodyTemplate(token){
     if (!key) return '<div class="hint">카드·결제수단이 없어요. <b>항목 설정 › 카드·결제수단</b>에서 카드를 먼저 추가해 주세요.</div>';
     var cm = cardMetaOf(state.data, key);
     var debit = cm.type === 'debit';
+    var wm = debit ? 'auto' : cm.withdrawMode;
     var startDay = cardBillingStart(state.data, key);
     var payDay = cardPayDay(state.data, key);
     var cardOpts = cards.map(function(m){
@@ -8279,9 +8527,17 @@ function cardAlertBodyTemplate(token){
       '<div class="field" id="csPaydayBox"' + (debit ? ' hidden' : '') + '>' +
         '<label for="csPayday">결제일 (매월 N일)</label>' +
         '<select class="input" id="csPayday">' + payOpts + '</select>' +
-        '<div class="hint" id="csPayInfo">' + cardSettingPayHtml(startDay, payDay, key) + '</div></div>' +
+        '<div class="hint" id="csPayInfo">' + cardSettingPayHtml(startDay, payDay, key, wm) + '</div></div>' +
+      '<div class="field" id="csWithdrawBox"' + (debit ? ' hidden' : '') + '>' +
+        '<label>대금 출금 방식</label>' +
+        '<input type="hidden" id="csWithdrawMode" value="' + wm + '">' +
+        '<div class="seg" id="csWithdrawSeg" role="group" aria-label="대금 출금 방식">' +
+          '<button type="button" data-cs-wmode="auto" class="' + (wm === 'auto' ? 'on' : '') + '" aria-pressed="' + (wm === 'auto' ? 'true' : 'false') + '">자동 계산 출금</button>' +
+          '<button type="button" data-cs-wmode="manual" class="' + (wm === 'manual' ? 'on' : '') + '" aria-pressed="' + (wm === 'manual' ? 'true' : 'false') + '">직접 기록(실제 출금)</button>' +
+        '</div>' +
+        '<div class="hint" id="csWithdrawHint">' + cardWithdrawHintHtml(wm) + '</div></div>' +
       '<div class="hint" id="csBillingNote"' + (debit ? '' : ' hidden') + '>' +
-        '체크카드는 쓸 때 연결 계좌에서 바로 빠져나가서 이용기간(청구 기준)을 두지 않아요. 신용카드로 바꾸면 이용기간·결제일을 고를 수 있습니다.</div>' +
+        '체크카드는 쓸 때 연결 계좌에서 바로 빠져나가서 이용기간(청구 기준)·대금 출금 방식을 두지 않아요. 신용카드로 바꾸면 이용기간·결제일·대금 출금 방식을 고를 수 있습니다.</div>' +
       '<div class="sheet-divider"></div>' +
       '<button type="submit" class="btn btn-primary btn-block">저장</button></form>';
   }
@@ -8747,7 +9003,8 @@ function cardAlertBodyTemplate(token){
           ? '체크 · ' + (linked || '연결 계좌 없음')
           : (cardName ? '신용 · ' : '') + cardBillingLabel(cardBillingStart(state.data, m)) +
             (cardName ? ' · 결제일 ' + cardPayDay(state.data, m) + '일' : '') +
-            (!bank && linked ? ' · 결제계좌 ' + linked : '');
+            (!bank && linked ? ' · 결제계좌 ' + linked : '') +
+            (cm.withdrawMode === 'manual' ? ' · 직접 기록' : '');
         if (state.modal.editing === m) {
           return '<div class="irow-edit">' +
             '<div class="irow" style="border-top:0"><span class="i-ico">💳</span><input class="input" id="itemEditName" value="' + esc(m) + '">' +
@@ -8798,22 +9055,28 @@ function cardAlertBodyTemplate(token){
       '<div class="hint" style="margin-top:12px">▲▼로 순서를 바꾸면 입력 화면의 드롭다운·분류 칩 순서가 바로 바뀌고, 맨 위 항목이 새 기록의 기본값이 됩니다. 카드의 ⚙ 버튼으로 카드 유형·결제계좌·이용기간을 한 팝업에서 함께 바꿀 수 있어요.</div>');
   }
 
-  /* 모달에서 종류·결제수단을 바꾸면 출금계좌 칸을 다시 맞춘다 */
+  /* 모달에서 종류·결제수단·분류를 바꾸면 출금계좌 칸을 다시 맞춘다 */
   function refreshEntryModalAccount(){
     if (!state.modal || state.modal.type !== 'entry') return;
     var type = state.modal.entryType || 'expense';
     var mEl = document.getElementById('eMethod');
     var method = mEl ? mEl.value : '';
+    var cEl = document.getElementById('eCategory');
+    var settleCat = type === 'expense' && cEl && isCardSettlementCategory(meta(), cEl.value);
     var cardPay = type === 'expense' && !isBankMethod(method);
-    var showAccount = type !== 'expense' || !cardPay;
+    var showAccount = type !== 'expense' || !cardPay || settleCat;
     var accField = document.getElementById('emAccountField');
     if (accField) accField.hidden = !showAccount;
     var grid = document.getElementById('emGrid');
     if (grid) grid.classList.toggle('is-single', type !== 'expense' || !showAccount);
     var accLabel = document.getElementById('emAccountLabel');
-    if (accLabel) accLabel.textContent = type === 'income' ? '입금 계좌' : '출금 계좌';
+    if (accLabel) accLabel.textContent = type === 'income' ? '입금 계좌' : (settleCat ? '출금 계좌 (카드 결제계좌)' : '출금 계좌');
     var accSel = document.getElementById('eAccount');
-    if (accSel && cardPay) accSel.value = '';
+    if (accSel && cardPay && !settleCat) accSel.value = '';
+    if (accSel && settleCat && !accSel.value){
+      var defAcc = cardSettleAccount(state.data, method) || cardLinkedAccount(state.data, method);
+      if (defAcc && accountById(state.data, defAcc)) accSel.value = defAcc;
+    }
     if (accSel && accSel.options && accSel.options.length){
       accSel.options[0].textContent = type === 'transfer' ? '출금 계좌 선택' : (type === 'income' ? '입금 계좌 선택 안 함' : '계좌 선택 안 함');
     }
@@ -9152,7 +9415,8 @@ function cardAlertBodyTemplate(token){
       var eMethod = eType === 'expense' ? g('eMethod').value : '';
       var eFrom = g('eAccount').value;
       var eTo = '';
-      if (eType === 'expense' && !isBankMethod(eMethod)) eFrom = '';   /* 카드 결제는 출금계좌를 두지 않는다 */
+      var eCatVal = g('eCategory') ? g('eCategory').value : '';
+      if (eType === 'expense' && !isBankMethod(eMethod) && !isCardSettlementCategory(meta(), eCatVal)) eFrom = '';   /* 카드 결제는 출금계좌를 두지 않는다(카드결제출금은 결제계좌를 남긴다) */
       if (eType === 'transfer') {
         eTo = g('eToAccount') ? g('eToAccount').value : '';
         if (!eFrom || !eTo) { toast('출금·입금 계좌를 모두 골라 주세요'); return; }
@@ -9299,6 +9563,8 @@ function cardAlertBodyTemplate(token){
       var csDayEl = g('csBilling');
       var csPayDayEl = g('csPayday');
       var csPayDay = csPayDayEl ? csPayDayEl.value : CARD_PAY_DAY_DEFAULT;
+      var csModeEl = g('csWithdrawMode');
+      var csMode = csModeEl && csModeEl.value === 'manual' ? 'manual' : 'auto';
       replaceMethodRefs(orig, csName);
       meta().methods[csIdx] = csName;
       if (state.entryFilter && state.entryFilter.method === orig) state.entryFilter.method = csName;
@@ -9306,6 +9572,7 @@ function cardAlertBodyTemplate(token){
       if (csType === 'credit'){
         var csStart = csDayEl ? csDayEl.value : cardBillingStart(state.data, csName);
         setCardBillingCfg(state.data, csName, csStart, csPayDay);
+        setCardWithdrawMode(state.data, csName, csMode);
       }
       var csBack = m.returnTo;
       persist();
@@ -10087,6 +10354,29 @@ function cardAlertBodyTemplate(token){
         return;
       }
 
+      /* v2.49 카드 설정의 대금 출금 방식 2지선 — 저장 전까지는 숨은 입력값과 안내 문구만 바꿔 둔다 */
+      var csWBtn = ev.target.closest ? ev.target.closest('[data-cs-wmode]') : null;
+      if (csWBtn && state.modal && state.modal.type === 'cardSetting'){
+        var wmVal = csWBtn.getAttribute('data-cs-wmode') === 'manual' ? 'manual' : 'auto';
+        var wmInput = document.getElementById('csWithdrawMode');
+        if (wmInput) wmInput.value = wmVal;
+        var wmSeg = document.getElementById('csWithdrawSeg');
+        if (wmSeg) Array.prototype.slice.call(wmSeg.children).forEach(function(b){
+          var on = b.getAttribute('data-cs-wmode') === wmVal;
+          b.classList.toggle('on', on);
+          if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        var wmHint = document.getElementById('csWithdrawHint');
+        if (wmHint) wmHint.innerHTML = cardWithdrawHintHtml(wmVal);
+        var wmPay = document.getElementById('csPayInfo');
+        if (wmPay){
+          var wmBDay = document.getElementById('csBilling');
+          var wmPDay = document.getElementById('csPayday');
+          wmPay.innerHTML = cardSettingPayHtml(wmBDay ? wmBDay.value : 0, wmPDay ? wmPDay.value : CARD_PAY_DAY_DEFAULT, '', wmVal);
+        }
+        return;
+      }
+
       /* 금액칸 계산 기호 버튼 — 숫자 자판에 없는 + − × ÷ 와 결과(=) */
       var moneyOpBtn = ev.target.closest ? ev.target.closest('[data-money-op]') : null;
       if (moneyOpBtn) { ev.preventDefault(); applyMoneyOp(moneyOpBtn); return; }
@@ -10199,14 +10489,25 @@ function cardAlertBodyTemplate(token){
       if (ev.target.id === 'entryMethod') {
         var m = ev.target.value;
         var aSel = document.getElementById('entryAccount');
+        var mSettleCat = state.entryType === 'expense' && isCardSettlementCategory(meta(), state.entryCategory);
         if (aSel){
-          if (isBankMethod(m) && !aSel.value && state.data.accounts.length) aSel.value = state.data.accounts[0].id;
-          if (!isBankMethod(m)) aSel.value = '';
+          if (mSettleCat){
+            aSel.value = cardSettleAccount(state.data, m) || cardLinkedAccount(state.data, m) || '';
+            if (!aSel.value && isBankMethod(m) && state.data.accounts.length) aSel.value = state.data.accounts[0].id;
+          } else if (isBankMethod(m)){
+            if (!aSel.value && state.data.accounts.length) aSel.value = state.data.accounts[0].id;
+          } else {
+            aSel.value = '';
+          }
         }
         renderEntryControls();
         return;
       }
       if (ev.target.id === 'eMethod') {
+        refreshEntryModalAccount();
+        return;
+      }
+      if (ev.target.id === 'eCategory') {
         refreshEntryModalAccount();
         return;
       }
@@ -10232,6 +10533,8 @@ function cardAlertBodyTemplate(token){
         if (csPayBox) csPayBox.hidden = csDebit;
         var csNote = document.getElementById('csBillingNote');
         if (csNote) csNote.hidden = !csDebit;
+        var csWBox = document.getElementById('csWithdrawBox');
+        if (csWBox) csWBox.hidden = csDebit;
         var csAccSel = document.getElementById('csAccount');
         if (csAccSel && csAccSel.options && csAccSel.options.length){
           csAccSel.options[0].textContent = csDebit ? '연결 계좌 선택' : '결제계좌 선택 안 함';
@@ -10243,7 +10546,8 @@ function cardAlertBodyTemplate(token){
         if (csPay){
           var csBDay = document.getElementById('csBilling');
           var csPDay = document.getElementById('csPayday');
-          csPay.innerHTML = cardSettingPayHtml(csBDay ? csBDay.value : 0, csPDay ? csPDay.value : CARD_PAY_DAY_DEFAULT);
+          var csWmNow = document.getElementById('csWithdrawMode');
+          csPay.innerHTML = cardSettingPayHtml(csBDay ? csBDay.value : 0, csPDay ? csPDay.value : CARD_PAY_DAY_DEFAULT, '', csWmNow ? csWmNow.value : 'auto');
         }
         return;
       }

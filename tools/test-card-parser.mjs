@@ -51,7 +51,7 @@ var CYCLE_START_DAY = 15;
 var CYCLE_START_DAY_DEFAULT = 15;
 `;
 
-const api = new Function(`${stubs}\n${helperCode}\n${cardCode}\nreturn { parseCardNotification, planCardAlerts, cardAlertEntry, cardAlertRecurringMatch, cardAlertSkipCheck, cardAlertSkipSummary, cardAlertAmount, cardAlertMethod, cardAlertMerchant, normalizeData };`)();
+const api = new Function(`${stubs}\n${helperCode}\n${cardCode}\nreturn { parseCardNotification, planCardAlerts, cardAlertEntry, cardAlertRecurringMatch, cardAlertSkipCheck, cardAlertSkipSummary, cardAlertAmount, cardAlertMethod, cardAlertMerchant, normalizeData, isCardSettlementCategory, isCardSettlementEntry, cardMetaOf, cardWithdrawMode, setCardWithdrawMode, setCardMeta, cardSettleAccount, entryAccountId, cardSettlementEntries, cardBillingReport, cardChargesByAccount, cardSettledByAccount, cardWithdrawalList, cardAmountsInRange, computeCycle, weeksOfCycle, weekStats, weekSpend, methodBreakdown, dayTotals, monthTotals, accountBalance, accountFlows };`)();
 
 let passed = 0;
 const failures = [];
@@ -317,6 +317,231 @@ check('가맹점 접두어 정리 — 이름·카드사·간편결제 토큰을 
   eq(api.cardAlertMerchant('현대카드 12/02 15:20 네이버웹툰 5,000원 승인', '현대카드', '현대카드'), '네이버웹툰');
   eq(api.cardAlertMerchant('삼성카드 12/02 15:20 스타벅스 강남점 12,500원 승인', '삼성카드', '삼성카드'), '스타벅스 강남점');
   eq(api.cardAlertMerchant('신한카드 12/02 15:20 네이버페이 스타벅스 12,000원 승인', '신한카드', '신한카드'), '스타벅스');
+});
+
+/* ================= v2.49 — 카드별 대금 출금 방식 · 카드결제출금 · 카드대금 출금 알림 ================= */
+const cardData = (extra = {}) => {
+  const data = {
+    meta: {
+      methods: ['현대카드', '삼성카드', 'KB국민카드', '계좌이체', '현금'],
+      expenseCategories: [{ key: '식비/카페' }, { key: '생활비' }, { key: '카드결제출금' }, { key: '기타' }],
+      cycleStartDay: 15, startCycle: '2026-11',
+      cards: {
+        '현대카드': { type: 'credit', account: 'acc-main', withdrawMode: 'manual' },
+        '삼성카드': { type: 'credit', account: 'acc-main' }
+      },
+      cardBilling: {
+        '현대카드': { start: 1, payDay: 15 },
+        '삼성카드': { start: 1, payDay: 15 },
+        'KB국민카드': { start: 1, payDay: 15 }
+      }
+    },
+    accounts: [{ id: 'acc-main', name: '주거래 계좌', opening: 1000000 }],
+    entries: [
+      { id: 'e1', date: '2026-11-20', type: 'expense', category: '식비/카페', method: '현대카드', account: '', amount: 500000, memo: '현대 사용' },
+      { id: 'e2', date: '2026-11-21', type: 'expense', category: '생활비', method: '삼성카드', account: '', amount: 300000, memo: '삼성 사용' }
+    ],
+    fixed: [], subs: [], installments: [], adjusts: [], stocks: []
+  };
+  Object.keys(extra).forEach(k => { data[k] = extra[k]; });
+  return data;
+};
+const TODAY49 = new Date(2026, 11, 28);   /* 2026-12-28 */
+
+check('v2.49 isCardSettlementCategory — 카드결제출금·카드결재출금·카드대금·카드청구·카드값 모두 인식', () => {
+  ['카드결제출금', '카드결재출금', '카드 대금', '카드대금', '카드청구', '카드 청구금액', '카드값', '카드결제대금', '카드결제'].forEach(k => {
+    ok(api.isCardSettlementCategory(null, k), k);
+  });
+  ['식비/카페', '생활비', '구독', '카드', '카드사용', ''].forEach(k => {
+    ok(!api.isCardSettlementCategory(null, k), '아니어야 함: ' + k);
+  });
+});
+
+check('v2.49 카드별 출금 방식 — 저장값이 없으면 auto, manual 로 저장·전환·유지', () => {
+  const d = cardData();
+  eq(api.cardWithdrawMode(d, '삼성카드'), 'auto');
+  eq(api.cardWithdrawMode(d, '현대카드'), 'manual');
+  api.setCardWithdrawMode(d, '삼성카드', 'manual');
+  eq(api.cardWithdrawMode(d, '삼성카드'), 'manual');
+  eq(d.meta.cards['삼성카드'].withdrawMode, 'manual');
+  eq(api.cardSettleAccount(d, '삼성카드'), 'acc-main');
+  api.setCardWithdrawMode(d, '삼성카드', 'auto');
+  eq(api.cardWithdrawMode(d, '삼성카드'), 'auto');
+  ok(!Object.prototype.hasOwnProperty.call(d.meta.cards['삼성카드'], 'withdrawMode'), 'auto 는 키를 지운다');
+  /* 카드 유형·계좌를 다시 저장해도 manual 설정이 유지된다 */
+  api.setCardWithdrawMode(d, '삼성카드', 'manual');
+  api.setCardMeta(d, '삼성카드', 'credit', 'acc-main');
+  eq(api.cardWithdrawMode(d, '삼성카드'), 'manual');
+  /* 결제계좌 없는 신용카드도 manual 설정을 남긴다 */
+  api.setCardWithdrawMode(d, 'KB국민카드', 'manual');
+  eq(api.cardWithdrawMode(d, 'KB국민카드'), 'manual');
+  eq(api.cardSettleAccount(d, 'KB국민카드'), '');
+  /* 체크카드는 쓸 때 바로 출금이라 설정하지 않는다 */
+  api.setCardMeta(d, '삼성카드', 'debit', 'acc-main');
+  api.setCardWithdrawMode(d, '삼성카드', 'manual');
+  eq(api.cardWithdrawMode(d, '삼성카드'), 'auto');
+});
+
+check('v2.49 normalizeData — withdrawMode 보존 + 카드결제출금 분류 자동 보충', () => {
+  const n = api.normalizeData({
+    meta: { methods: ['현대카드'], expenseCategories: [{ key: '식비/카페' }], cards: { '현대카드': { type: 'credit', account: 'acc-main', withdrawMode: 'manual' } } },
+    accounts: [{ id: 'acc-main', name: '주거래', opening: 0 }], entries: []
+  });
+  eq(n.meta.cards['현대카드'].withdrawMode, 'manual');
+  eq(n.meta.cards['현대카드'].account, 'acc-main');
+  ok(n.meta.expenseCategories.some(c => c.key === '카드결제출금'), '카드결제출금 분류 추가');
+  const n2 = api.normalizeData({ meta: { expenseCategories: [{ key: '카드대금' }] }, entries: [] });
+  eq(n2.meta.expenseCategories.filter(c => api.isCardSettlementCategory(null, c.key)).length, 1);
+  const n3 = api.normalizeData({ meta: { cards: { '현대카드': { type: 'credit', account: 'acc-main' } } }, entries: [] });
+  eq(api.cardWithdrawMode(n3, '현대카드'), 'auto');
+});
+
+check('v2.49 manual 카드는 결제일이 지나도 자동 차감에서 빠진다(자동 카드만 차감)', () => {
+  const d = cardData();
+  const ws = api.cardWithdrawalList(d, TODAY49);
+  eq(ws.length, 1, '자동 출금 카드 수');
+  eq(ws[0].method, '삼성카드');
+  eq(ws[0].amount, 300000);
+  eq(api.accountBalance(d.accounts[0], d, TODAY49), 700000);   /* 1,000,000 - 삼성 자동 300,000 */
+});
+
+check('v2.49 카드결제출금 내역 — 실제 금액만 결제계좌에서 차감(출금계좌 비면 카드 결제계좌로 자동 연결)', () => {
+  const d = cardData();
+  d.entries.push({ id: 's1', date: '2026-12-14', type: 'expense', category: '카드결제출금', method: '현대카드', account: '', amount: 510000, memo: '카드대금' });
+  eq(api.entryAccountId(d, d.entries[2]), 'acc-main');
+  eq(api.accountBalance(d.accounts[0], d, TODAY49), 190000);   /* 1,000,000 - 삼성 300,000 - 현대 실제 510,000 */
+  eq(api.cardWithdrawalList(d, TODAY49).length, 1);            /* 현대는 여전히 자동 출금 목록에 없다 */
+});
+
+check('v2.49 auto 카드에 실제 카드결제출금이 들어오면 자동 차감을 멈춘다(이중 차감 0)', () => {
+  const d = cardData();
+  api.setCardWithdrawMode(d, '현대카드', 'auto');
+  d.entries.push({ id: 's1', date: '2026-12-15', type: 'expense', category: '카드결제출금', method: '현대카드', account: 'acc-main', amount: 510000, memo: '카드대금' });
+  const ws = api.cardWithdrawalList(d, TODAY49);
+  eq(ws.length, 1); eq(ws[0].method, '삼성카드');
+  eq(api.accountBalance(d.accounts[0], d, TODAY49), 190000);   /* 실제 현대 510,000 + 자동 삼성 300,000 만 차감 */
+});
+
+check('v2.49 cardBillingReport — 계산 청구액 vs 실제 출금 기록(차이) · 예정·출금 완료 전환', () => {
+  const d = cardData();
+  let rep = api.cardBillingReport(d, '2026-11', TODAY49);
+  let row = rep.rows.find(r => r.method === '현대카드');
+  eq(row.withdrawMode, 'manual'); eq(row.total, 500000); eq(row.due, true); eq(row.settled, false);
+  eq(rep.dueTotal, 300000);          /* 삼성 auto 자동 출금 */
+  eq(rep.manualPendingTotal, 500000);
+  let charges = api.cardChargesByAccount(d, '2026-11', TODAY49);
+  eq(charges['acc-main'].total, 500000);   /* manual 은 결제일 지나도 예정(참고)으로 남는다 */
+  eq(charges['acc-main'].cards[0].method, '현대카드');
+  eq(charges['acc-main'].cards[0].withdrawMode, 'manual');
+  eq(charges['acc-main'].cards[0].due, true);
+  /* 실제 기록이 들어오면 출금 완료(실제) + 예정에서 빠진다 */
+  d.entries.push({ id: 's1', date: '2026-12-15', type: 'expense', category: '카드결제출금', method: '현대카드', account: '', amount: 510000, memo: '카드대금' });
+  rep = api.cardBillingReport(d, '2026-11', TODAY49);
+  row = rep.rows.find(r => r.method === '현대카드');
+  eq(row.settled, true); eq(row.settledAmount, 510000); eq(row.settledDiff, 10000); eq(row.settledCount, 1);
+  eq(rep.settledTotal, 510000);
+  charges = api.cardChargesByAccount(d, '2026-11', TODAY49);
+  ok(!charges['acc-main'], '실제 기록이 있으면 예정에서 뺀다');
+  const settled = api.cardSettledByAccount(d, '2026-11', TODAY49);
+  eq(settled['acc-main'].total, 510000);
+  eq(settled['acc-main'].cards[0].diff, 10000);
+  eq(settled['acc-main'].cards[0].computed, 500000);
+});
+
+check('v2.49 cardChargesByAccount — manual 카드는 결제일 도래 후에도 예정(참고)으로 보인다', () => {
+  const d = cardData();
+  /* 자동 카드(삼성)는 결제일 도래(due)로 이미 출금 완료 → 예정에서 빠진다. manual 현대만 남는다 */
+  const charges = api.cardChargesByAccount(d, '2026-11', TODAY49);
+  eq(Object.keys(charges).length, 1);
+  eq(charges['acc-main'].total, 500000);
+  /* 아직 결제일이 오지 않은 다음 결산(2026-12)에서는 둘 다 예정 */
+  const d2 = cardData();
+  d2.entries.push({ id: 'e3', date: '2026-12-20', type: 'expense', category: '식비/카페', method: '현대카드', account: '', amount: 100000, memo: '현대 12월' });
+  d2.entries.push({ id: 'e4', date: '2026-12-21', type: 'expense', category: '생활비', method: '삼성카드', account: '', amount: 200000, memo: '삼성 12월' });
+  const c2 = api.cardChargesByAccount(d2, '2026-12', TODAY49);
+  eq(c2['acc-main'].total, 300000);
+});
+
+check('v2.49 카드결제출금은 소비 합계·분류·주별·달력·카드 사용분에 이중으로 더하지 않는다', () => {
+  const d = cardData();
+  d.entries.push({ id: 's1', date: '2026-12-14', type: 'expense', category: '카드결제출금', method: '현대카드', account: 'acc-main', amount: 510000, memo: '카드대금' });
+  const c = api.computeCycle('2026-11', d, TODAY49);
+  eq(c.variable, 800000);
+  eq(c.totalExpense, 800000);
+  ok(!c.byCategory.some(x => x.key === '카드결제출금'), '분류별 합계에 카드결제출금 없음');
+  eq(c.expenseEntries.length, 2);
+  const rep = api.cardBillingReport(d, '2026-11', TODAY49);
+  eq(rep.rows.find(r => r.method === '현대카드').total, 500000);   /* 카드 사용분 계산에도 더하지 않는다 */
+  const mb = api.methodBreakdown(d, '2026-11', TODAY49);
+  eq(mb.find(x => x.method === '현대카드').total, 500000);
+  const weeks = api.weeksOfCycle('2026-11').map(w => api.weekStats(w, d, '2026-11', TODAY49));
+  eq(weeks.reduce((s, w) => s + w.variable, 0), 800000);
+  eq(weeks.reduce((s, w) => s + api.weekSpend(w, d, 'pure').total, 0), 800000);
+  const dt = api.dayTotals(d.entries);
+  eq(dt['2026-12-14'].expense, 0);
+  eq(dt['2026-12-14'].cardpay, 510000);
+  eq(api.monthTotals(d.entries).expense, 800000);
+});
+
+check('v2.49 카드대금 출금 알림 — manual 카드는 카드결제출금 내역으로 기록(결제계좌 자동 연결)', () => {
+  const d = cardData();
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '현대카드 결제대금 540,000원 출금', received_at: '2026-12-15T00:00:00.000Z' }, d);
+  ok(p.ok, p.reason);
+  eq(p.cardBill, true); eq(p.billMode, 'manual');
+  eq(p.category, '카드결제출금'); eq(p.method, '현대카드'); eq(p.amount, 540000);
+  eq(p.date, '2026-12-15'); eq(p.merchant, '카드대금'); eq(p.installmentMonths, 0);
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1);
+  eq(plan.skipped.length, 0);
+  eq(plan.add[0].category, '카드결제출금');
+  eq(plan.add[0].account, 'acc-main');
+  eq(plan.add[0].memo, '카드대금');
+  eq(plan.add[0].method, '현대카드');
+  eq(plan.add[0].instMonths, 0);
+});
+
+check('v2.49 카드대금 출금 알림 — auto 카드는 skipped(card_bill_auto) 로 이중 차감 차단', () => {
+  const d = cardData();
+  api.setCardWithdrawMode(d, '현대카드', 'auto');
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '현대카드 결제대금 540,000원 출금', received_at: '2026-12-15T00:00:00.000Z' }, d);
+  ok(p.ok, p.reason);
+  eq(p.cardBill, true); eq(p.billMode, 'auto');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 0);
+  eq(plan.skipped.length, 1);
+  eq(plan.skipped[0].skipReason, 'card_bill_auto');
+  eq(api.cardAlertSkipCheck(p, d).skipReason, 'card_bill_auto');
+  ok(api.cardAlertSkipSummary(plan.skipped).indexOf('카드 대금 자동 출금으로 건너뜀') >= 0, '건너뜀 요약');
+});
+
+check('v2.49 KB국민카드 카드대금 자동출금 알림 — manual 카드로 인식', () => {
+  const d = cardData();
+  d.meta.cards['KB국민카드'] = { type: 'credit', account: 'acc-main', withdrawMode: 'manual' };
+  const p = api.parseCardNotification({ app_name: 'KB국민카드', title: '', body: 'KB국민카드 카드대금 320,000원 자동출금', received_at: '2026-12-15T00:00:00.000Z' }, d);
+  ok(p.ok, p.reason);
+  eq(p.cardBill, true); eq(p.amount, 320000); eq(p.method, 'KB국민카드');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1);
+  eq(plan.add[0].account, 'acc-main');
+  eq(plan.add[0].category, '카드결제출금');
+});
+
+check('v2.49 청구금액 출금 알림도 카드대금으로 잡고, 청구 예정 안내는 notice 로 남긴다', () => {
+  const d = cardData();
+  const p = api.parseCardNotification({ app_name: '현대카드', title: '', body: '현대카드 12월 청구금액 540,000원 출금', received_at: '2026-12-15T00:00:00.000Z' }, d);
+  ok(p.ok, p.reason); eq(p.cardBill, true); eq(p.amount, 540000);
+  const n = api.parseCardNotification({ app_name: '현대카드', title: '', body: '현대카드 12월 청구 예정 금액 540,000원 안내', received_at: '2026-12-15T00:00:00.000Z' }, d);
+  ok(!n.ok); eq(n.kind, 'notice');
+});
+
+check('v2.49 카드대금이 아닌 일반 소비 알림은 그대로 expense 로 남는다', () => {
+  const d = cardData();
+  const p = parseWith(d, '[현대카드] 12/02 15:20 스타벅스 강남점 12,500원 일시불 승인');
+  ok(p.ok, p.reason);
+  ok(!p.cardBill, '일반 소비는 cardBill 아님');
+  eq(p.category, '식비/카페');
+  const plan = api.planCardAlerts([p], d);
+  eq(plan.add.length, 1); eq(plan.add[0].category, '식비/카페'); eq(plan.add[0].account, '');
 });
 
 console.log(`카드 파서 웹 로직: ${passed}/${passed + failures.length} 통과`);
