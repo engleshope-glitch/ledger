@@ -1,8 +1,9 @@
-/* 가계부 v2.49.1 — Network-first 서비스 워커 (GitHub Pages 하위 경로 대응 · 상대경로 ./)
+/* 가계부 v2.49.2 — Network-first 서비스 워커 (GitHub Pages 하위 경로 대응 · 상대경로 ./)
    · 새 버전을 올리면 새로고침 한 번으로 바로 반영된다(캐시가 옛 화면을 붙잡지 않는다).
    · install → 앱 껍데기를 미리 받아 두고 skipWaiting, activate → 옛 캐시 삭제 + clients.claim.
    · fetch 핸들러가 있어야 Chrome·삼성 인터넷의 '홈 화면에 추가'(PWA 설치) 요건을 통과한다.
    · 모든 GET: 네트워크 우선 → 성공하면 캐시 갱신, 실패(오프라인)하면 캐시로 대신 응답.
+   · v2.49.2 — 뒤로가기 2번 종료 가드: CloseWatcher 지원 브라우저(삼성 인터넷 28+ · Chrome 126+)는 공식 CloseWatcher API 우선(로드 때 미생성 · 신뢰 입력에서 생성 · close 시 2초 알약 토스트 · history.pushState 미사용), 미지원 브라우저는 v2.49.1 history 폴백 유지 · 캐시 갱신.
    · v2.49.1 — 뒤로가기 2번 종료 가드: 페이지 로드 때 pushState 금지 · 실제 사용자 입력(e.isTrusted)에서만 { __dbExit: 1, t: 1 } 가드를 새로 쌓음(삼성 인터넷·Android Chrome 의 skippable 히스토리 엔트리 대응) · 캐시 갱신.
    · v2.49 — 카드별 대금 출금 방식(자동 계산 출금 · 직접 기록/실제 출금) · 카드결제출금 내역은 소비 합계에 이중으로 더하지 않고 결제계좌에서 실제 금액만 차감 · 카드대금 출금 알림 이중 차감 차단 · 캐시 갱신.
    · v2.48.1 — 뒤로가기 2번 종료 가드 공통 사양 정비: 첫 뒤로가기에 가드 { __dbExit: 1 } 재설치 + 토스트 '한 번 더 누르면 종료됩니다'(2초) · 2초 안 두 번째 뒤로가기는 history.back() 으로 종료 · 캐시 갱신.
@@ -12,7 +13,7 @@
    · v2.45 — 동기화 상태에 '재로그인 필요(auth)' 추가(토큰 만료를 오프라인과 구분).
    · v2.44 — Pretendard 자체 호스팅: fonts/pretendard-variable.css 를 미리 받고, woff2 조각은
      화면에 나온 글자의 범위(unicode-range)만 브라우저가 요청할 때마다 위 fetch 핸들러가 캐시한다. */
-const CACHE = 'ledger-v2.49.1';
+const CACHE = 'ledger-v2.49.2';
 const ASSETS = [
   './',
   './index.html',
