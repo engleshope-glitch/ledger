@@ -87,6 +87,16 @@
 - **데이터 호환** — 기존 데이터·백업에서 `withdrawMode` 가 없으면 `auto` 로 동작합니다. `normalizeData` 가 `withdrawMode` 를 보존하고, 지출 분류에 카드결제출금 계열이 아직 없으면 `카드결제출금`(💳) 분류를 하나 보태 줍니다.
 - 검사: `node tools/test-card-parser.mjs`(44, +14 — 카드별 출금 방식 · normalizeData · 계좌 잔액 · 이중 차감 차단 · 청구 vs 실제 비교 · 소비 합계 이중 제외 · 카드대금 출금 알림 manual/auto) · `node tools/test-web-logic.mjs`(78) · `node tools/test-realtime.mjs`(15) · `node tools/test-exit-guard.mjs`(16) · Playwright 모바일 390×844·데스크톱 1280×800 (59 checks · 콘솔 오류 0 · 가로 넘침 0)
 
+## 뒤로가기 2번 종료 가드 — 사용자 터치에서만 가드 쌓기 (v2.49.1)
+
+- **원인**: Android Chrome·삼성 인터넷(WebAPK 포함)은 **사용자 터치(user gesture) 없이** 페이지 로드 때 `history.pushState`로 쌓은 히스토리 칸을 `skippable`로 표시한다. 그래서 뒤로가기 **1번**에 그 칸을 통째로 건너뛰어 앱이 바로 닫혔다(코드는 이미 `exitGuard.on = true`라 첫 터치 뒤에도 새 칸을 쌓지 않았다).
+- **수정**: 페이지 로드 때는 `pushState`를 부르지 않고, **실제 사용자 입력(`e.isTrusted`)이 확인된 순간에만** `history.pushState({ __dbExit: 1, t: 1 }, '', location.href)`로 가드를 새로 쌓는다(`exitGuard.trusted = true`).
+  - 입력 5종을 capture·passive로 듣는다: `pointerdown` · `touchstart` · `touchend` · `click` · `keydown`.
+  - `navigator.userActivation.hasBeenActive`가 있는 브라우저는 그 값이 참일 때만 쌓는다(`pointerdown`·`touchstart`만으로 user activation이 인정되지 않는 기기·버전 대비 — 아니면 `touchend`·`click`·`keydown`에서 다시 확인). `isTrusted: false`인 합성 이벤트와 이미 `trusted: true`인 가드가 있을 때의 중복 push는 무시한다.
+  - 첫 뒤로가기(메인): 가드를 다시 세우고(`trusted: true`) `한 번 더 누르면 종료됩니다` 토스트 2초 · 2초 안 두 번째 뒤로가기: `history.back()`으로 이탈 · 모달이 열려 있으면 한 단계만 닫고 가드 재설치.
+- **캐시**: `CACHE = 'ledger-v2.49.1'` · `APP_VERSION = '2.49.1'` — 옛 `index.html`이 서비스 워커 캐시에 남지 않는다.
+- 검사: `node tools/test-exit-guard.mjs`(30건 — 정적 검사 + 가상 history/navigator 동작 검사: 로드 직후 `trusted:false`·push 0 → 첫 신뢰 click 시 `trusted:true`·length +1 → 중복 click push 0 → 1차 뒤로가기 토스트·재설치 → 2차 뒤로가기 이탈) · `node tools/test-web-logic.mjs`(78) · `node tools/test-realtime.mjs`(15) · `node tools/test-card-parser.mjs`(44) · Playwright Chromium 390×844 실측
+
 ## 뒤로가기 2번 종료 가드 공통 사양 정비 (v2.48.1)
 
 - 웹앱 공통 사양에 맞춰 가드를 정비했습니다. 메인 화면 **첫 번째 뒤로가기** → 현재 URL·해시를 유지한 채 `history.pushState({ __dbExit: 1 }, '', location.href)` 로 가드를 다시 세우고, 화면 하단 중앙의 다크 반투명 알약 토스트 **`한 번 더 누르면 종료됩니다`** 를 **2초** 노출합니다(`pointer-events: none`).
