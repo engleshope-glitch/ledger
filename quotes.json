@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-31T15:54:40+09:00",
-  "usdKrw": 1327.0,
+  "updatedAt": "2027-01-01T06:39:34+09:00",
+  "usdKrw": 1333.5,
   "quotes": {
     "005930": {
       "price": 176500,
@@ -15,10 +15,10 @@
       "changeRate": 0.58
     },
     "SCHD": {
-      "price": 34.71,
+      "price": 34.52,
       "currency": "USD",
       "name": "Schwab US Dividend Equity ETF",
-      "changeRate": -0.74
+      "changeRate": -0.55
     },
     "161510": {
       "price": 21805,
